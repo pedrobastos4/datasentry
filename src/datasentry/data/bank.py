@@ -17,9 +17,17 @@ FIRST_YEAR = 2008
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 MONTH_TO_NUMBER = {name: number for number, name in enumerate(MONTHS, start=1)}
 
-# Colunas que precisam de atenção (ver data/README.md e docs/PLANNING.md).
-LEAKAGE_COLUMN = "duration"
 TARGET_COLUMN = "y"
+POSITIVE_LABEL = "yes"
+# Colunas fora das features (motivos em docs/decisions.md):
+# - duration: só é conhecida depois da ligação (vazamento de dados);
+# - month: funciona como "relógio" e, na produção, aparecem meses (mar, abr)
+#   que não existem na referência.
+EXCLUDED_FEATURES = ("duration", "month")
+PERIOD_COLUMNS = ("year", "month_num", "period")
+PDAYS_NEVER_CONTACTED = 999
+# Último mês da referência. Escolha e números em docs/decisions.md (D2).
+DEFAULT_REFERENCE_END = "2009-06"
 
 
 def load_bank_marketing(path: Path = DEFAULT_OUTPUT) -> pd.DataFrame:
@@ -49,3 +57,34 @@ def add_period_columns(df: pd.DataFrame, first_year: int = FIRST_YEAR) -> pd.Dat
         result["year"].astype(str) + "-" + result["month_num"].astype(str).str.zfill(2)
     )
     return result
+
+
+def split_reference_production(
+    df: pd.DataFrame, reference_end: str = DEFAULT_REFERENCE_END
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Separa por período: referência (até `reference_end`, inclusive) e produção (depois).
+
+    Precisa da coluna `period` (ver `add_period_columns`). As duas partes nunca
+    se misturam: o modelo é treinado só na referência.
+    """
+    if "period" not in df.columns:
+        raise ValueError("Coluna 'period' ausente: chame add_period_columns antes.")
+    is_reference = df["period"] <= reference_end
+    reference, production = df[is_reference], df[~is_reference]
+    if reference.empty or production.empty:
+        raise ValueError(f"Corte '{reference_end}' deixa a referência ou a produção vazia.")
+    return reference, production
+
+
+def prepare_features(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    """Separa X (features) e y (1 = aderiu, 0 = não aderiu).
+
+    Transformações sem ajuste (não "aprendem" nada dos dados, então não há
+    risco de vazamento): remove as colunas excluídas e troca o código
+    `pdays = 999` por ausente (NaN), porque 999 não é um número de dias.
+    """
+    y = (df[TARGET_COLUMN] == POSITIVE_LABEL).astype("int64")
+    to_drop = [TARGET_COLUMN, *EXCLUDED_FEATURES, *PERIOD_COLUMNS]
+    features = df.drop(columns=[c for c in to_drop if c in df.columns])
+    features["pdays"] = features["pdays"].where(features["pdays"] != PDAYS_NEVER_CONTACTED)
+    return features, y
