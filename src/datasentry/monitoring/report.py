@@ -8,7 +8,7 @@ from typing import Any
 import pandas as pd
 from sklearn.pipeline import Pipeline
 
-from datasentry.data.bank import TARGET_COLUMN, prepare_features, prepare_inputs
+from datasentry.data.bank import NEGATIVE_LABEL, POSITIVE_LABEL, TARGET_COLUMN, prepare_inputs
 from datasentry.models.persistence import REFERENCE_PROBA_COLUMN
 from datasentry.monitoring.drift import DriftConfig, FeatureDrift, detect_data_drift
 from datasentry.monitoring.performance import PerformanceResult, evaluate_performance
@@ -79,7 +79,9 @@ def monitor_batch(
     features = metadata["features"]
     labels: pd.Series | None = None
     if has_labels and TARGET_COLUMN in batch.columns:
-        _, labels = prepare_features(batch)
+        # Rótulo vazio continua NaN (rótulos parciais): só as linhas rotuladas
+        # entram nas métricas. `prepare_features` transformaria vazio em 0.
+        labels = batch[TARGET_COLUMN].map({POSITIVE_LABEL: 1, NEGATIVE_LABEL: 0})
     current_x = prepare_inputs(batch)[features]
     current_proba = model.predict_proba(current_x)[:, 1]
 

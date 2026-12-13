@@ -1,0 +1,32 @@
+# Serviços do DataSentry.
+#
+# Fase 4: só o PostgreSQL. A API e o dashboard entram no Compose na Fase 6.
+# As credenciais vêm do arquivo .env (copie de .env.example; o .env não vai
+# para o Git).
+#
+# Subir:   docker compose up -d db
+# Parar:   docker compose down          (os dados ficam no volume pgdata)
+# Apagar:  docker compose down -v       (apaga também os dados)
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:-datasentry}
+    ports:
+      # Só na máquina local (127.0.0.1): o banco não fica exposto na rede.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Scripts rodados só na primeira criação do volume (cria o banco de testes).
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
