@@ -22,6 +22,7 @@ dependencies = [
     "scipy>=1.13",
     "scikit-learn>=1.6",
     "joblib>=1.4",
+    "pyyaml>=6",
 ]
 
 [project.optional-dependencies]
@@ -31,6 +32,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pandas-stubs",  # tipos do pandas para o Mypy
+    "types-PyYAML",  # tipos do PyYAML para o Mypy
 ]
 # Análise exploratória em notebook: instaladas com  pip install -e ".[dev,eda]"
 eda = [
@@ -69,7 +71,8 @@ python_version = "3.11"
 strict = true
 files = ["src", "tests"]
 
-# scikit-learn e joblib não publicam tipos; o Mypy não deve falhar por isso.
+# scikit-learn, joblib e SciPy não publicam tipos no pacote; o Mypy não deve
+# falhar por isso.
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*"]
+module = ["sklearn.*", "joblib.*", "scipy.*"]
 ignore_missing_imports = true

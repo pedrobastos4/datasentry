@@ -84,7 +84,12 @@ def prepare_features(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     `pdays = 999` por ausente (NaN), porque 999 não é um número de dias.
     """
     y = (df[TARGET_COLUMN] == POSITIVE_LABEL).astype("int64")
+    return prepare_inputs(df), y
+
+
+def prepare_inputs(df: pd.DataFrame) -> pd.DataFrame:
+    """Só as features (X); funciona também em lotes sem a coluna do alvo."""
     to_drop = [TARGET_COLUMN, *EXCLUDED_FEATURES, *PERIOD_COLUMNS]
     features = df.drop(columns=[c for c in to_drop if c in df.columns])
     features["pdays"] = features["pdays"].where(features["pdays"] != PDAYS_NEVER_CONTACTED)
-    return features, y
+    return features

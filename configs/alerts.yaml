@@ -1,0 +1,49 @@
+# Regras de alerta do DataSentry.
+#
+# Cada regra compara uma métrica do relatório de monitoramento com dois
+# limites: valor >= warning gera alerta "warning"; valor >= critical gera
+# "critical". Os critérios de cada limite estão em docs/methods.md
+# (seção "Critérios de severidade"). Valores marcados como "provisório" serão
+# calibrados com os experimentos da Fase 3B.
+
+version: 1
+
+rules:
+  - id: feature_psi
+    metric: feature_psi
+    description: Mudança na distribuição de uma feature.
+    warning: 0.10
+    critical: 0.25
+    # Só alerta se a feature também passou no teste estatístico (p-valor
+    # corrigido por Benjamini-Hochberg) e no tamanho de efeito mínimo.
+    require_drift_detected: true
+    rationale: >-
+      Faixas de PSI usadas na indústria de risco de crédito (Siddiqi, 2006):
+      < 0,10 sem mudança relevante; 0,10-0,25 mudança moderada; > 0,25 mudança grande.
+
+  - id: drifted_feature_share
+    metric: drifted_feature_share
+    description: Proporção de features com drift detectado no lote.
+    warning: 0.20
+    critical: 0.50
+    rationale: >-
+      Provisório. Uma feature isolada pode mudar sem afetar o modelo; quando
+      1 em cada 5 muda, o risco é amplo; com metade, o lote é de outra população.
+
+  - id: prediction_psi
+    metric: prediction_psi
+    description: Mudança na distribuição das probabilidades previstas.
+    warning: 0.10
+    critical: 0.25
+    rationale: Mesmas faixas de PSI das features, aplicadas à saída do modelo.
+
+  - id: roc_auc_drop
+    metric: roc_auc_drop
+    description: Queda de ROC-AUC em relação ao conjunto de teste da referência.
+    warning: 0.05
+    critical: 0.10
+    # Só existe quando o lote tem rótulos reais; sem rótulos, não há alerta
+    # de performance (a degradação é "não verificável").
+    rationale: >-
+      Provisório. Quedas de 0,05 e 0,10 pontos de ROC-AUC; serão comparadas
+      com a variação natural do AUC medida por bootstrap na Fase 3B.
