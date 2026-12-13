@@ -28,6 +28,14 @@ dev = [
     "pytest>=8",
     "ruff>=0.8",
     "mypy>=1.13",
+    "pandas-stubs",  # tipos do pandas para o Mypy
+]
+# Análise exploratória em notebook: instaladas com  pip install -e ".[dev,eda]"
+eda = [
+    "plotly>=6",
+    "ipykernel>=6",
+    "nbformat>=5.10",
+    "nbclient>=0.10",
 ]
 
 [tool.setuptools.packages.find]
