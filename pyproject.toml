@@ -14,8 +14,7 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Pedro Bastos" }]
-# Só as dependências que o código usa nesta fase. As demais (scikit-learn,
-# FastAPI, SQLAlchemy...) entram na fase em que forem necessárias.
+# Cada dependência entra na fase em que passa a ser usada.
 dependencies = [
     "numpy>=2",
     "pandas>=3",
@@ -23,6 +22,15 @@ dependencies = [
     "scikit-learn>=1.6",
     "joblib>=1.4",
     "pyyaml>=6",
+    # Backend (Fase 4)
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.4",
+    "python-multipart>=0.0.9",  # upload de arquivos no FastAPI
+    "sqlalchemy>=2.0",
+    "alembic>=1.13",
+    "psycopg[binary]>=3.2",
 ]
 
 [project.optional-dependencies]
@@ -33,6 +41,7 @@ dev = [
     "mypy>=1.13",
     "pandas-stubs",  # tipos do pandas para o Mypy
     "types-PyYAML",  # tipos do PyYAML para o Mypy
+    "httpx2>=2.18",  # cliente HTTP do TestClient da API (sucessor do httpx)
 ]
 # Análise exploratória em notebook: instaladas com  pip install -e ".[dev,eda]"
 eda = [
@@ -48,6 +57,9 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+markers = [
+    "integration: precisa do PostgreSQL rodando (docker compose up -d db)",
+]
 
 [tool.ruff]
 line-length = 100
@@ -65,6 +77,10 @@ select = [
     "N",   # convenções de nomes (pep8-naming)
     "SIM", # simplificações (flake8-simplify)
 ]
+
+[tool.ruff.lint.isort]
+# Os testes importam auxiliares de tests/ (ex.: make_bank_like): são código do projeto.
+known-first-party = ["datasentry", "tests"]
 
 [tool.mypy]
 python_version = "3.11"

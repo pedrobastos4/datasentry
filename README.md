@@ -9,8 +9,8 @@
 ![Types: mypy strict](https://img.shields.io/badge/types-mypy%20strict-2A6DB2)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Status:** work in progress. Phases 1–3 (data, model, monitoring and experiments) are done.
-> The API, database and dashboard are next (see [Roadmap](#roadmap)).
+> **Status:** work in progress. Phases 1–4 (data, model, monitoring, experiments, API and
+> database) are done. The dashboard is next (see [Roadmap](#roadmap)).
 
 ---
 
@@ -122,12 +122,23 @@ python experiments/drift_experiments.py     # rerun the experiments (~10 min)
 Quality checks:
 
 ```powershell
-python -m pytest        # 80 tests
+python -m pytest        # 119 tests (17 need PostgreSQL; skipped if it is not running)
 python -m ruff check .
 python -m mypy          # strict mode
 ```
 
 > On Linux/macOS, activate the environment with `source .venv/bin/activate`.
+
+API and database (requires Docker Desktop):
+
+```powershell
+Copy-Item .env.example .env        # then set a password (in all 3 places)
+docker compose up -d db            # PostgreSQL 16
+python -m alembic upgrade head     # create the tables
+python -m uvicorn datasentry.api.main:app --reload
+```
+
+Interactive API docs: http://127.0.0.1:8000/docs. Details in [docs/api.md](docs/api.md).
 
 ## Project structure
 
@@ -136,12 +147,16 @@ datasentry/
 ├── src/datasentry/
 │   ├── data/          # download, timeline reconstruction, feature preparation
 │   ├── models/        # pipelines, training, metrics, persistence
-│   └── monitoring/    # drift, prediction drift, performance, alerts, simulation
+│   ├── monitoring/    # drift, prediction drift, performance, alerts, simulation
+│   ├── db/            # SQLAlchemy tables and sessions
+│   └── api/           # FastAPI routes, schemas and service layer
 ├── configs/alerts.yaml  # alert rules and the rationale for each threshold
+├── migrations/          # Alembic database migrations
+├── docker-compose.yml   # PostgreSQL
 ├── experiments/         # reproducible scripts + results/ (CSV)
 ├── notebooks/           # exploratory data analysis
 ├── docs/                # methods, experiments, decisions, planning
-├── tests/unit/
+├── tests/             # unit/ and integration/ (PostgreSQL)
 └── data/                # not versioned; see data/README.md
 ```
 
@@ -152,6 +167,7 @@ datasentry/
 | [docs/methods.md](docs/methods.md) | The drift types, every statistical method, severity criteria and results on real data |
 | [docs/experiments.md](docs/experiments.md) | Detection power, false positives, threshold calibration, drift vs. AUC |
 | [docs/decisions.md](docs/decisions.md) | Technical decisions with the numbers behind them |
+| [docs/api.md](docs/api.md) | How to run the API, routes, upload validation, database schema |
 | [notebooks/01_eda_bank_marketing.ipynb](notebooks/01_eda_bank_marketing.ipynb) | Exploratory analysis: timeline, class balance, leakage |
 
 ## Roadmap
@@ -159,7 +175,7 @@ datasentry/
 - [x] **Phase 1 — Foundation:** environment, packaging, dataset download, exploratory analysis
 - [x] **Phase 2 — Machine learning:** temporal split, 3 models, metadata, leakage tests
 - [x] **Phase 3 — Monitoring and experiments:** drift detection, alerts, simulation, calibration
-- [ ] **Phase 4 — Backend:** PostgreSQL (Docker), migrations, FastAPI
+- [x] **Phase 4 — Backend:** PostgreSQL (Docker), Alembic migrations, FastAPI, integration tests
 - [ ] **Phase 5 — Interface:** Streamlit dashboard (talks only to the API)
 - [ ] **Phase 6 — Quality:** coverage, code and security review, CI on GitHub Actions
 - [ ] **Phase 7 — Publication:** diagrams, screenshots and a technical presentation

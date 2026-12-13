@@ -190,6 +190,20 @@ def test_unlabeled_batch_has_no_performance_alert(
     assert all(a.rule_id != "roc_auc_drop" for a in alerts)
 
 
+def test_monitor_batch_keeps_missing_labels_as_unlabeled(
+    trained: TrainingResult, bank_like: pd.DataFrame
+) -> None:
+    batch = production_batch(bank_like)
+    batch.loc[batch.index[:60], "y"] = None  # 60 de 240 linhas sem rótulo
+
+    assert trained.reference_sample is not None
+    report = monitor_batch(trained.model, trained.metadata, trained.reference_sample, batch)
+
+    assert report.performance.label_coverage == pytest.approx(0.75)
+    assert report.performance.metrics is not None
+    assert report.performance.metrics["n_samples"] == 180
+
+
 def test_drifted_batch_raises_alerts_with_evidence(
     trained: TrainingResult, bank_like: pd.DataFrame
 ) -> None:

@@ -19,6 +19,7 @@ MONTH_TO_NUMBER = {name: number for number, name in enumerate(MONTHS, start=1)}
 
 TARGET_COLUMN = "y"
 POSITIVE_LABEL = "yes"
+NEGATIVE_LABEL = "no"
 # Colunas fora das features (motivos em docs/decisions.md):
 # - duration: só é conhecida depois da ligação (vazamento de dados);
 # - month: funciona como "relógio" e, na produção, aparecem meses (mar, abr)

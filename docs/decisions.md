@@ -62,3 +62,40 @@ corte pode ser trocado com `--reference-end`.
   recall alto e precisão baixa. Ajustar o limiar na validação é uma melhoria
   possível, registrada para depois.
 - O conjunto de teste é usado uma única vez, só para o modelo escolhido.
+
+## D4. PostgreSQL com colunas de resumo + JSONB (Fase 4)
+
+**Decisão:** as métricas que o dashboard filtra e plota (nº de features com
+drift, PSI das previsões, AUC, severidade) têm colunas próprias; o relatório
+completo fica num campo JSONB.
+
+**Alternativas:** (a) tudo em JSON, mais simples, mas consultas como "alertas
+critical do modelo 3" ficam lentas e difíceis de escrever; (b) tudo
+normalizado, o que daria muitas tabelas para dados que só são lidos inteiros.
+O meio-termo deixa as consultas comuns simples e o esquema pequeno (5 tabelas).
+
+**Por que PostgreSQL e não SQLite:** o JSONB é indexável, há concorrência real
+(API e dashboard ao mesmo tempo) e é o banco usado em produção. O custo é
+precisar do Docker.
+
+## D5. Processamento síncrono dos lotes (Fase 4)
+
+**Decisão:** o `POST /models/{id}/batches` processa o lote na própria
+requisição. Medido: 0,41–0,46 s para o maior mês real (770 linhas) e
+1,2–1,5 s para toda a produção junta (4.249 linhas), incluindo a gravação no banco.
+
+**Alternativa:** uma fila (Celery/RQ + Redis), que só se justificaria com lotes
+de milhões de linhas. Seriam mais 2 serviços para manter, sem ganho no uso deste
+projeto. A rota é uma função normal (não `async`), então o FastAPI a roda numa
+thread separada e as outras requisições não travam.
+
+## D6. Lote mínimo de 30 linhas; aviso abaixo de 500 (Fase 4)
+
+**Decisão:** lotes com menos de 30 linhas são recusados. Abaixo de 500, o lote
+é aceito com aviso.
+
+**Por quê:** nos experimentos (`docs/experiments.md`), com 100 linhas o desvio
+padrão do AUC sem drift é 0,12 e o PSI das previsões chega a 0,19 por puro
+acaso. Abaixo de 30, os testes quase não têm poder. O 30 é um piso prático,
+não um número calculado; o aviso de 500 vem da tabela de calibração (a partir
+de 500 linhas, o p95 do PSI das previsões fica abaixo de 0,05).
