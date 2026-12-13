@@ -13,7 +13,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from datasentry.models.evaluation import DEFAULT_THRESHOLD, classification_metrics
+from datasentry.models.evaluation import (
+    DEFAULT_THRESHOLD,
+    classification_metrics,
+    roc_auc_standard_error,
+)
 
 STATUS_COMPUTED = "computed"
 STATUS_NOT_VERIFIABLE = "not_verifiable"
@@ -31,6 +35,8 @@ class PerformanceResult:
     reference_roc_auc: float | None
     roc_auc_drop: float | None
     label_coverage: float
+    # Erro padrão da queda (Hanley & McNeil, combinando lote e referência).
+    roc_auc_drop_se: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -70,6 +76,7 @@ def evaluate_performance(
         if reference_auc is not None and current_auc is not None
         else None
     )
+    drop_se = _drop_standard_error(metrics, reference_metrics) if drop is not None else None
     coverage = float(labeled.mean())
     message = "Métricas calculadas com rótulos reais."
     if coverage < 1:
@@ -83,4 +90,20 @@ def evaluate_performance(
         reference_roc_auc=reference_auc,
         roc_auc_drop=drop,
         label_coverage=coverage,
+        roc_auc_drop_se=drop_se,
     )
+
+
+def _class_counts(metrics: dict[str, Any]) -> tuple[int, int]:
+    cm = metrics["confusion_matrix"]
+    return int(cm["tp"] + cm["fn"]), int(cm["tn"] + cm["fp"])
+
+
+def _drop_standard_error(current: dict[str, Any], reference: dict[str, Any]) -> float | None:
+    """Erro padrão da diferença de AUC entre referência e lote (amostras independentes)."""
+    if "confusion_matrix" not in reference or reference.get("roc_auc") is None:
+        return None
+    se_current = roc_auc_standard_error(current["roc_auc"], *_class_counts(current))
+    se_reference = roc_auc_standard_error(reference["roc_auc"], *_class_counts(reference))
+    se = float(np.sqrt(se_current**2 + se_reference**2))
+    return se if np.isfinite(se) else None

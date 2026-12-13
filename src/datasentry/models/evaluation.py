@@ -21,6 +21,22 @@ from sklearn.metrics import (
 DEFAULT_THRESHOLD = 0.5
 
 
+def roc_auc_standard_error(auc: float, n_positive: int, n_negative: int) -> float:
+    """Erro padrão do ROC-AUC pela fórmula de Hanley & McNeil (1982).
+
+    Mostra quanto o AUC varia só pelo acaso da amostra: lotes com poucos
+    positivos têm AUC muito instável.
+    """
+    if n_positive == 0 or n_negative == 0:
+        return float("nan")
+    q1 = auc / (2 - auc)
+    q2 = 2 * auc**2 / (1 + auc)
+    variance = (
+        auc * (1 - auc) + (n_positive - 1) * (q1 - auc**2) + (n_negative - 1) * (q2 - auc**2)
+    ) / (n_positive * n_negative)
+    return float(np.sqrt(max(variance, 0.0)))
+
+
 def classification_metrics(
     y_true: Any, y_proba: Any, threshold: float = DEFAULT_THRESHOLD
 ) -> dict[str, Any]:

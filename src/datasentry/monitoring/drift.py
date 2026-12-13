@@ -37,6 +37,8 @@ class DriftConfig:
     # (critérios em docs/methods.md; calibrados na Fase 3B).
     min_wasserstein: float = 0.1
     min_cramers_v: float = 0.1
+    # Mudança mínima na taxa de ausentes de uma numérica (em pontos: 0,05 = 5 p.p.).
+    min_missing_rate_change: float = 0.05
     psi_bins: int = 10
 
 
@@ -53,6 +55,9 @@ class FeatureDrift:
     psi: float
     missing_rate_reference: float
     missing_rate_current: float
+    # Teste da taxa de ausentes (só numéricas: KS e Wasserstein ignoram NaN;
+    # nas categóricas, o ausente já é uma categoria do qui-quadrado).
+    missing_p_value_adjusted: float | None
     n_reference: int
     n_current: int
     drift_detected: bool
@@ -101,6 +106,19 @@ def numeric_bin_proportions(values: pd.Series, edges: np.ndarray) -> np.ndarray:
     counts = np.bincount(positions, minlength=edges.size + 1).astype(float)
     counts = np.append(counts, missing.sum())
     return counts / max(len(array), 1)
+
+
+def psi_null_quantile(quantile: float, n_bins: int, n_reference: int, n_current: int) -> float:
+    """Valor de PSI que, SEM drift, só é ultrapassado com probabilidade 1 - quantile.
+
+    Sem drift, n·PSI se comporta aproximadamente como um qui-quadrado com
+    (bins - 1) graus de liberdade, com n = 1 / (1/n_ref + 1/n_atual). Por
+    isso o PSI "normal" de lotes pequenos é maior: com 100 linhas e 10 bins,
+    o percentil 95 fica perto de 0,19, acima da faixa usual de 0,10.
+    Conferido nos experimentos da Fase 3B (docs/experiments.md).
+    """
+    degrees = max(n_bins - 1, 1)
+    return float(stats.chi2.ppf(quantile, degrees) * (1 / n_reference + 1 / n_current))
 
 
 def numeric_psi(reference: pd.Series, current: pd.Series, bins: int = 10) -> float:
@@ -163,6 +181,21 @@ def _categorical_test(reference: pd.Series, current: pd.Series) -> tuple[float, 
     return float(chi2), float(p_value), cramers_v
 
 
+def _missing_rate_test(reference: pd.Series, current: pd.Series) -> float:
+    """p-valor do qui-quadrado 2×2 (ausente/presente × referência/lote)."""
+    table = np.array(
+        [
+            [reference.isna().sum(), reference.notna().sum()],
+            [current.isna().sum(), current.notna().sum()],
+        ],
+        dtype=float,
+    )
+    if (table.sum(axis=0) == 0).any():  # ninguém ausente (ou ninguém presente) nos dois
+        return 1.0
+    _, p_value, _, _ = stats.chi2_contingency(table, correction=False)
+    return float(p_value)
+
+
 # ----------------------------------------------------------------- orquestração
 
 
@@ -180,11 +213,13 @@ def detect_data_drift(
     raw: list[dict[str, Any]] = []
     for column in reference.columns:
         ref, cur = reference[column], current[column]
+        missing_p: float | None = None
         if pd.api.types.is_numeric_dtype(ref):
             statistic, p_value, effect = _numeric_test(ref, cur)
             kind, test, effect_name = "numeric", "ks", "wasserstein_normalized"
             psi = numeric_psi(ref, cur, config.psi_bins)
             min_effect = config.min_wasserstein
+            missing_p = _missing_rate_test(ref, cur)
         else:
             statistic, p_value, effect = _categorical_test(ref, cur)
             kind, test, effect_name = "categorical", "chi2", "cramers_v"
@@ -205,15 +240,35 @@ def detect_data_drift(
                 "n_reference": len(ref),
                 "n_current": len(cur),
                 "min_effect": min_effect,
+                "missing_p": missing_p,
             }
         )
 
     # Benjamini-Hochberg: controla a proporção esperada de falsos positivos
-    # entre as features marcadas, já que fazemos um teste por feature.
-    adjusted = stats.false_discovery_control([r["p_value"] for r in raw], method="bh")
+    # entre as descobertas. Entram juntos todos os testes do lote: o de
+    # distribuição de cada feature e o de ausentes de cada numérica.
+    all_p = [r["p_value"] for r in raw] + [
+        r["missing_p"] for r in raw if r["missing_p"] is not None
+    ]
+    adjusted = iter(stats.false_discovery_control(all_p, method="bh"))
+    distribution_adjusted = [float(next(adjusted)) for _ in raw]
     results = []
-    for item, p_adj in zip(raw, adjusted, strict=True):
+    for item, p_adj in zip(raw, distribution_adjusted, strict=True):
         min_effect = item.pop("min_effect")
-        drift = bool(p_adj < config.alpha and item["effect_size"] >= min_effect)
-        results.append(FeatureDrift(**item, p_value_adjusted=float(p_adj), drift_detected=drift))
+        missing_p_adj = float(next(adjusted)) if item.pop("missing_p") is not None else None
+        distribution_drift = p_adj < config.alpha and item["effect_size"] >= min_effect
+        missing_change = abs(item["missing_rate_current"] - item["missing_rate_reference"])
+        missing_drift = (
+            missing_p_adj is not None
+            and missing_p_adj < config.alpha
+            and missing_change >= config.min_missing_rate_change
+        )
+        results.append(
+            FeatureDrift(
+                **item,
+                p_value_adjusted=p_adj,
+                missing_p_value_adjusted=missing_p_adj,
+                drift_detected=bool(distribution_drift or missing_drift),
+            )
+        )
     return results

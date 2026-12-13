@@ -10,6 +10,7 @@ from datasentry.monitoring.drift import detect_data_drift
 from datasentry.monitoring.simulation import (
     concept_drift,
     inject_missing,
+    permute_labels,
     prior_shift,
     scale_numeric,
     shift_categorical,
@@ -62,6 +63,20 @@ def test_prior_shift_changes_only_class_balance(bank_like: pd.DataFrame) -> None
     assert new_y.mean() == pytest.approx(0.5, abs=0.01)
     assert len(new_x) == len(new_y) == 600
     assert params["positive_rate_before"] == pytest.approx(y.mean())
+
+
+def test_permute_labels_keeps_prior_and_weakens_relationship(bank_like: pd.DataFrame) -> None:
+    _, y = prepare_features(bank_like)
+
+    same, _ = permute_labels(y, fraction=0.0, seed=1)
+    permuted, params = permute_labels(y, fraction=1.0, seed=1)
+    again, _ = permute_labels(y, fraction=1.0, seed=1)
+
+    pd.testing.assert_series_equal(same, y)
+    assert permuted.sum() == y.sum()  # mesma taxa de positivos
+    assert (permuted != y).any()
+    pd.testing.assert_series_equal(permuted, again)
+    assert params["n_permuted"] == len(y)
 
 
 def test_concept_drift_changes_labels_but_not_features(bank_like: pd.DataFrame) -> None:

@@ -1,0 +1,6 @@
+batch_size,repeticoes,alguma_feature_com_drift,alerta_de_feature,maior_psi_feature_ao_menos_010,alerta_previsao,alerta_auc,auc_indefinido
+100,200,0.01,0.01,0.94,0.07,0.04,0.0
+250,200,0.01,0.0,0.1,0.0,0.02,0.0
+500,200,0.005,0.0,0.0,0.0,0.01,0.0
+1000,200,0.0,0.0,0.0,0.0,0.015,0.0
+2000,200,0.0,0.0,0.0,0.0,0.0,0.0

@@ -1,0 +1,5 @@
+fonte,medida_de_drift,n_lotes,spearman_rho,p_valor
+meses reais,prediction_psi,15,-0.5464285714285714,0.03506666021670983
+meses reais,n_features_drifted,15,0.1151640577345984,0.6827612183138044
+simulações,prediction_psi,2100,-0.10513833485901514,1.3752200891073105e-06
+simulações,n_other_features_drifted,2100,-0.06377775503855017,0.003456749854195927
