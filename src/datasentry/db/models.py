@@ -97,6 +97,17 @@ class Report(Base):
         back_populates="report", cascade="all, delete-orphan", order_by="AlertRecord.id"
     )
 
+    # Valores que só existem no relatório completo (payload), expostos como
+    # atributos para o resumo da API.
+    @property
+    def roc_auc_drop_se(self) -> float | None:
+        value = self.payload.get("performance", {}).get("roc_auc_drop_se")
+        return None if value is None else float(value)
+
+    @property
+    def label_coverage(self) -> float:
+        return float(self.payload.get("performance", {}).get("label_coverage") or 0.0)
+
 
 class FeatureDriftRecord(Base):
     __tablename__ = "feature_drift"
