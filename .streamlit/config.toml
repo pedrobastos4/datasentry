@@ -1,0 +1,13 @@
+# Configuração do Streamlit (lida a partir da pasta onde o comando roda).
+
+[server]
+# Mesmo limite da API (DATASENTRY_MAX_UPLOAD_MB): o seletor de arquivo mostra
+# o limite certo e recusa antes de enviar.
+maxUploadSize = 10
+
+[browser]
+gatherUsageStats = false
+
+[client]
+# Esconde o menu de desenvolvedor (botão "Deploy").
+toolbarMode = "viewer"

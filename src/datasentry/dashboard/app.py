@@ -17,6 +17,7 @@ import streamlit as st
 from datasentry.dashboard import charts
 from datasentry.dashboard.client import ApiClient, ApiError, ApiUnavailableError
 from datasentry.dashboard.settings import DashboardSettings
+from datasentry.dashboard.state import batch_from_query
 from datasentry.dashboard.theme import SEVERITY_LABELS, Theme, theme_for
 
 CACHE_SECONDS = 30
@@ -52,6 +53,13 @@ def fmt(value: float | None, digits: int = 3) -> str:
     if value is None or value != value:  # None ou NaN
         return "—"
     return f"{value:.{digits}f}".replace(".", ",")
+
+
+def seen_at(timestamp: str | None) -> str:
+    """Data em que o alerta foi marcado como visto, ou "—" se está pendente."""
+    if timestamp is None:
+        return "—"
+    return pd.Timestamp(timestamp).strftime("%d/%m/%Y %H:%M")
 
 
 def show_chart(figure: Any, table: pd.DataFrame, caption: str) -> None:
@@ -210,12 +218,20 @@ def batch_page() -> None:
         st.info("Nenhum lote enviado ainda.")
         return
     options = {b["id"]: f"{charts.batch_display_name(b)} · {b['filename']}" for b in batches}
+    # ?lote=<id> na URL abre um lote direto (link para compartilhar um relatório).
+    raw = st.query_params.get("lote")
+    chosen = batch_from_query(raw, st.session_state.get("lote_param"), options)
+    if chosen is not None:
+        st.session_state["batch_id"] = chosen
+    st.session_state["lote_param"] = raw
     batch_id = st.selectbox(
         "Lote",
         options=list(reversed(list(options))),
         format_func=options.__getitem__,
         key="batch_id",
     )
+    st.query_params["lote"] = str(batch_id)
+    st.session_state["lote_param"] = str(batch_id)
     batch: dict[str, Any] = fetch("get_batch", batch_id)
     report: dict[str, Any] = fetch("get_report", batch_id)
     rules: list[dict[str, Any]] = fetch("list_alert_rules")
@@ -396,7 +412,7 @@ def alerts_page() -> None:
             "severidade": [SEVERITY_LABELS.get(a["severity"], a["severity"]) for a in alerts],
             "regra": [a["rule_id"] for a in alerts],
             "mensagem": [a["message"] for a in alerts],
-            "visto em": [a["acknowledged_at"] for a in alerts],
+            "visto em": [seen_at(a["acknowledged_at"]) for a in alerts],
         }
     )
     st.caption("Selecione linhas para marcar como vistas. O histórico não é apagado.")
