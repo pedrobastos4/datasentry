@@ -35,15 +35,30 @@ rules:
     description: Mudança na distribuição das probabilidades previstas.
     warning: 0.10
     critical: 0.25
-    rationale: Mesmas faixas de PSI das features, aplicadas à saída do modelo.
+    # O PSI também precisa passar do percentil 95 (warning) / 99 (critical)
+    # do PSI sem drift para o tamanho deste lote (aproximação qui-quadrado).
+    significance:
+      warning: 0.95
+      critical: 0.99
+    rationale: >-
+      Faixas usuais de PSI, mais o limite estatístico por tamanho de lote. Nos
+      experimentos (docs/experiments.md), só a faixa fixa dava 37,5% de alertas
+      falsos em lotes de 100 linhas.
 
   - id: roc_auc_drop
     metric: roc_auc_drop
     description: Queda de ROC-AUC em relação ao conjunto de teste da referência.
     warning: 0.05
     critical: 0.10
+    # A queda também precisa passar de 1,645 (warning) / 2,326 (critical)
+    # erros padrão (Hanley & McNeil), ou seja, ser improvável sem queda real.
+    significance:
+      warning: 0.95
+      critical: 0.99
     # Só existe quando o lote tem rótulos reais; sem rótulos, não há alerta
     # de performance (a degradação é "não verificável").
     rationale: >-
-      Provisório. Quedas de 0,05 e 0,10 pontos de ROC-AUC; serão comparadas
-      com a variação natural do AUC medida por bootstrap na Fase 3B.
+      Quedas de 0,05 e 0,10 pontos de ROC-AUC que também sejam estatisticamente
+      significativas. Nos experimentos, o desvio padrão do AUC em lotes de 100
+      linhas foi 0,12: sem o limite estatístico, 25,5% dos lotes sem drift
+      geravam alerta.

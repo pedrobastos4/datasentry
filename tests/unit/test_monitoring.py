@@ -215,3 +215,62 @@ def test_drifted_batch_raises_alerts_with_evidence(
         assert key in evidence
     assert any(a.rule_id == "prediction_psi" for a in alerts)
     assert report.to_dict()["n_current"] == len(batch)
+
+
+def _psi_rule(significance: dict[str, float] | None) -> dict[str, Any]:
+    rule: dict[str, Any] = {
+        "id": "p",
+        "metric": "prediction_psi",
+        "description": "d",
+        "warning": 0.1,
+        "critical": 0.25,
+    }
+    if significance is not None:
+        rule["significance"] = significance
+    return {"rules": [rule]}
+
+
+def test_significance_raises_threshold_for_small_batches() -> None:
+    rule = parse_rules(_psi_rule({"warning": 0.95, "critical": 0.99}))[0]
+
+    # PSI 0,15: passa da faixa fixa (0,10), mas é normal num lote pequeno.
+    assert rule.severity_for(0.15) == "warning"
+    assert rule.severity_for(0.15, null_warning=0.19, null_critical=0.22) is None
+    assert rule.severity_for(0.30, null_warning=0.19, null_critical=0.22) == "critical"
+
+
+def test_significance_only_allowed_for_supported_metrics() -> None:
+    config = {
+        "rules": [
+            {
+                "id": "f",
+                "metric": "feature_psi",
+                "description": "d",
+                "warning": 0.1,
+                "critical": 0.25,
+                "significance": {"warning": 0.95, "critical": 0.99},
+            }
+        ]
+    }
+    with pytest.raises(AlertConfigError, match="significance"):
+        parse_rules(config)
+
+
+def test_significance_values_must_be_probabilities() -> None:
+    with pytest.raises(AlertConfigError, match="significance"):
+        parse_rules(_psi_rule({"warning": 0.99, "critical": 0.95}))
+
+
+def test_no_drift_small_batch_has_no_prediction_alert() -> None:
+    rng = np.random.default_rng(1)
+    ref = rng.beta(2, 8, 7000)
+    rules = load_rules(PROJECT_ROOT / "configs" / "alerts.yaml")
+    prediction_rule = next(r for r in rules if r.metric == "prediction_psi")
+    false_alarms = 0
+    for _ in range(200):
+        drift = detect_prediction_drift(ref, rng.beta(2, 8, 100))
+        null_w = drift.psi_null_quantile(0.95)
+        null_c = drift.psi_null_quantile(0.99)
+        false_alarms += prediction_rule.severity_for(drift.psi, null_w, null_c) is not None
+
+    assert false_alarms / 200 <= 0.10

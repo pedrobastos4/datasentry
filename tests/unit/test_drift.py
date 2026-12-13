@@ -14,6 +14,7 @@ from datasentry.monitoring.drift import (
     normalized_wasserstein,
     numeric_psi,
     psi_from_proportions,
+    psi_null_quantile,
 )
 
 
@@ -146,6 +147,25 @@ def test_benjamini_hochberg_never_lowers_p_values(reference: pd.DataFrame) -> No
         assert result.p_value_adjusted >= result.p_value
 
 
+def test_detects_increase_in_missing_values_of_numeric_column(reference: pd.DataFrame) -> None:
+    current = sample_like(1000, seed=7)
+    current.loc[current.index[:300], "age"] = np.nan  # 30% de ausentes, sem mudar o resto
+
+    age = by_feature(detect_data_drift(reference, current))["age"]
+
+    assert age.missing_rate_current == pytest.approx(0.3)
+    assert age.missing_p_value_adjusted is not None
+    assert age.missing_p_value_adjusted < 0.05
+    assert age.drift_detected
+
+
+def test_missing_test_is_only_for_numeric_columns(reference: pd.DataFrame) -> None:
+    results = by_feature(detect_data_drift(reference, sample_like(500, seed=1)))
+
+    assert results["age"].missing_p_value_adjusted is not None
+    assert results["job"].missing_p_value_adjusted is None
+
+
 def test_constant_reference_column_does_not_crash() -> None:
     ref = pd.DataFrame({"rate": [1.1] * 100})
     cur = pd.DataFrame({"rate": [1.1] * 50})
@@ -164,3 +184,20 @@ def test_missing_column_in_current_batch_raises(reference: pd.DataFrame) -> None
 def test_empty_current_batch_raises(reference: pd.DataFrame) -> None:
     with pytest.raises(ValueError, match="vazio"):
         detect_data_drift(reference, reference.iloc[:0])
+
+
+def test_psi_null_quantile_matches_simulated_no_drift_batches() -> None:
+    # Sem drift, ~5% dos lotes devem passar do percentil 95 teórico.
+    rng = np.random.default_rng(0)
+    ref = pd.Series(rng.normal(0, 1, 5000))
+    threshold = psi_null_quantile(0.95, n_bins=10, n_reference=5000, n_current=200)
+    exceed = [numeric_psi(ref, pd.Series(rng.normal(0, 1, 200))) > threshold for _ in range(400)]
+
+    assert 0.02 <= np.mean(exceed) <= 0.09
+
+
+def test_psi_null_quantile_shrinks_with_batch_size() -> None:
+    small = psi_null_quantile(0.95, 10, 7000, 100)
+    large = psi_null_quantile(0.95, 10, 7000, 2000)
+
+    assert small > 0.10 > large

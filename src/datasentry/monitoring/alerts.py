@@ -6,17 +6,21 @@ tamanho do lote), para que quem recebe possa conferir o motivo.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 import yaml
+from scipy import stats
 
 from datasentry.monitoring.performance import STATUS_COMPUTED
 from datasentry.monitoring.report import MonitoringReport
 
 DEFAULT_RULES_PATH = Path("configs") / "alerts.yaml"
 SUPPORTED_METRICS = ("feature_psi", "drifted_feature_share", "prediction_psi", "roc_auc_drop")
+# Métricas com distribuição sem drift conhecida (aceitam o campo "significance").
+SIGNIFICANCE_METRICS = ("prediction_psi", "roc_auc_drop")
 SEVERITY_WARNING = "warning"
 SEVERITY_CRITICAL = "critical"
 
@@ -34,11 +38,18 @@ class AlertRule:
     critical: float
     rationale: str = ""
     require_drift_detected: bool = False
+    # Quantis da distribuição SEM drift que o valor também precisa ultrapassar
+    # (ex.: 0,95 para warning e 0,99 para critical). None = só o limite fixo.
+    significance_warning: float | None = None
+    significance_critical: float | None = None
 
-    def severity_for(self, value: float) -> str | None:
-        if value >= self.critical:
+    def severity_for(
+        self, value: float, null_warning: float = 0.0, null_critical: float = 0.0
+    ) -> str | None:
+        """Severidade: o valor precisa passar do limite fixo E do limite estatístico."""
+        if value >= max(self.critical, null_critical):
             return SEVERITY_CRITICAL
-        if value >= self.warning:
+        if value >= max(self.warning, null_warning):
             return SEVERITY_WARNING
         return None
 
@@ -82,6 +93,25 @@ def parse_rules(config: Any) -> list[AlertRule]:
                 f"Regra '{item['id']}': exige 0 <= warning < critical "
                 f"(recebido warning={warning}, critical={critical})."
             )
+        significance = item.get("significance")
+        sig_warning = sig_critical = None
+        if significance is not None:
+            if item["metric"] not in SIGNIFICANCE_METRICS:
+                raise AlertConfigError(
+                    f"Regra '{item['id']}': 'significance' só vale para "
+                    f"{list(SIGNIFICANCE_METRICS)}."
+                )
+            try:
+                sig_warning = float(significance["warning"])
+                sig_critical = float(significance["critical"])
+            except (TypeError, KeyError, ValueError) as exc:
+                raise AlertConfigError(
+                    f"Regra '{item['id']}': 'significance' precisa de warning e critical numéricos."
+                ) from exc
+            if not 0 < sig_warning <= sig_critical < 1:
+                raise AlertConfigError(
+                    f"Regra '{item['id']}': exige 0 < significance.warning <= critical < 1."
+                )
         seen.add(item["id"])
         rules.append(
             AlertRule(
@@ -92,6 +122,8 @@ def parse_rules(config: Any) -> list[AlertRule]:
                 critical=critical,
                 rationale=str(item.get("rationale", "")),
                 require_drift_detected=bool(item.get("require_drift_detected", False)),
+                significance_warning=sig_warning,
+                significance_critical=sig_critical,
             )
         )
     return rules
@@ -102,16 +134,34 @@ def load_rules(path: Path = DEFAULT_RULES_PATH) -> list[AlertRule]:
         return parse_rules(yaml.safe_load(file))
 
 
-def _alert(rule: AlertRule, value: float, message: str, evidence: dict[str, Any]) -> Alert | None:
-    severity = rule.severity_for(value)
+def _alert(
+    rule: AlertRule,
+    value: float,
+    message: str,
+    evidence: dict[str, Any],
+    null_quantile: Callable[[float], float] | None = None,
+) -> Alert | None:
+    """Cria o alerta se o valor passar dos limites. `null_quantile(q)` dá o valor
+    que, sem drift, só é ultrapassado com probabilidade 1 - q."""
+    null_warning = null_critical = 0.0
+    if null_quantile is not None and rule.significance_warning is not None:
+        assert rule.significance_critical is not None
+        null_warning = null_quantile(rule.significance_warning)
+        null_critical = null_quantile(rule.significance_critical)
+    severity = rule.severity_for(value, null_warning, null_critical)
     if severity is None:
         return None
     full_evidence = {
         "value": value,
-        "warning_threshold": rule.warning,
-        "critical_threshold": rule.critical,
+        "warning_threshold": max(rule.warning, null_warning),
+        "critical_threshold": max(rule.critical, null_critical),
+        "fixed_warning_threshold": rule.warning,
+        "fixed_critical_threshold": rule.critical,
         **evidence,
     }
+    if null_quantile is not None and rule.significance_warning is not None:
+        full_evidence["null_warning_threshold"] = null_warning
+        full_evidence["null_critical_threshold"] = null_critical
     return Alert(rule.id, severity, message, full_evidence)
 
 
@@ -162,6 +212,7 @@ def evaluate_alerts(report: MonitoringReport, rules: list[AlertRule]) -> list[Al
                         "mean_current": p.mean_current,
                         "n_current": p.n_current,
                     },
+                    null_quantile=p.psi_null_quantile,
                 )
             )
         elif rule.metric == "roc_auc_drop":
@@ -180,7 +231,17 @@ def evaluate_alerts(report: MonitoringReport, rules: list[AlertRule]) -> list[Al
                         "current_roc_auc": perf.metrics["roc_auc"],
                         "label_coverage": perf.label_coverage,
                         "n_labeled": perf.metrics["n_samples"],
+                        "roc_auc_drop_se": perf.roc_auc_drop_se,
                     },
+                    null_quantile=_auc_null_quantile(perf.roc_auc_drop_se),
                 )
             )
     return [a for a in alerts if a is not None]
+
+
+def _auc_null_quantile(standard_error: float | None) -> Callable[[float], float] | None:
+    """Sem queda real, a diferença de AUC é ~Normal(0, erro padrão): quantil = z * EP."""
+    if standard_error is None:
+        return None
+    se = standard_error
+    return lambda q: float(stats.norm.ppf(q) * se)

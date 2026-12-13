@@ -20,8 +20,8 @@ Pontos importantes:
   modelo piorou. Uma feature pode mudar sem afetar as previsões, e o modelo
   pode continuar ordenando bem os clientes.
 - Concept drift não aparece em X: as features ficam iguais e só a resposta muda.
-  `simulation.concept_drift` demonstra isso (há um teste que confirma que o
-  data drift não detecta nada nesse caso).
+  `simulation.permute_labels` demonstra isso (os experimentos da Fase 3B medem
+  quanto o ROC-AUC cai e confirmam que o data drift não vê nada).
 - **Sem rótulos, o sistema não afirma degradação.** O status fica
   `not_verifiable`, com a mensagem "Degradação não verificável".
 
@@ -65,9 +65,21 @@ efeito mínimo:
   entre 0 e 1. Mínimo: **0,1**, o limite de efeito "pequeno" de Cohen para
   tabelas com um grau de liberdade na menor dimensão.
 
-**Regra:** a feature tem drift se p-valor ajustado < 0,05 **e** efeito ≥ mínimo.
+### 2.4 Taxa de ausentes (numéricas)
 
-### 2.4 PSI (Population Stability Index)
+KS e Wasserstein ignoram valores ausentes. Sem um teste próprio, uma falha de
+coleta que apaga 30% de uma coluna numérica passaria despercebida. Por isso,
+para cada numérica, há também um **qui-quadrado 2×2** (ausente/presente ×
+referência/lote), com mudança mínima de **5 pontos percentuais** na taxa de
+ausentes. Nas categóricas isso não é necessário: o ausente já é uma categoria
+do qui-quadrado. Os p-valores desses testes entram na mesma correção de
+Benjamini-Hochberg dos testes de distribuição.
+
+**Regra:** a feature tem drift se (p-valor ajustado < 0,05 **e** efeito ≥
+mínimo) **ou** (numérica com p-valor ajustado de ausentes < 0,05 **e** mudança
+≥ 5 p.p. na taxa de ausentes).
+
+### 2.5 PSI (Population Stability Index)
 
 PSI = Σ (pᵢ,atual − pᵢ,ref) · ln(pᵢ,atual / pᵢ,ref), somado sobre bins.
 
@@ -103,13 +115,15 @@ indefinido (None) e não há alerta de AUC.
 | Regra | warning | critical | Critério |
 |---|---|---|---|
 | `feature_psi` | ≥ 0,10 | ≥ 0,25 | Faixas usuais de PSI no risco de crédito (Siddiqi, 2006): < 0,10 estável; 0,10–0,25 mudança moderada; > 0,25 mudança grande. Só alerta se a feature também passou no teste com BH **e** no efeito mínimo. |
-| `drifted_feature_share` | ≥ 0,20 | ≥ 0,50 | **Provisório.** 1 em cada 5 features com drift indica mudança ampla; metade indica outra população. |
-| `prediction_psi` | ≥ 0,10 | ≥ 0,25 | Mesmas faixas do PSI, aplicadas à saída do modelo. |
-| `roc_auc_drop` | ≥ 0,05 | ≥ 0,10 | **Provisório.** Só com rótulos. Será comparado com a variação natural do AUC (bootstrap) na Fase 3B. |
+| `drifted_feature_share` | ≥ 0,20 | ≥ 0,50 | 1 em cada 5 features com drift indica mudança ampla; metade indica outra população. Como a marcação por feature tem ≤ 1% de falsos positivos (experimentos), 4+ features marcadas por acaso é muito improvável. |
+| `prediction_psi` | ≥ máx(0,10; PSI p95 sem drift) | ≥ máx(0,25; PSI p99 sem drift) | Faixas usuais do PSI **e** o limite estatístico para o tamanho do lote: sem drift, n·PSI ≈ χ²(bins − 1), com n = 1/(1/n_ref + 1/n_lote). |
+| `roc_auc_drop` | ≥ máx(0,05; 1,645·EP) | ≥ máx(0,10; 2,326·EP) | Só com rótulos. Queda relevante na prática **e** improvável por acaso; EP = erro padrão da diferença de AUC (Hanley & McNeil, 1982), combinando lote e referência. |
 
-Os limites provisórios serão calibrados na Fase 3B (falsos positivos × tamanho
-da amostra e calibração dos limites), e este documento será atualizado com os
-números.
+Os limites estatísticos vieram da Fase 3B: só com as faixas fixas, lotes de 100
+linhas sem drift davam 37,5% (previsão) e 25,5% (AUC) de alertas falsos; com os
+limites combinados, 7,0% e 4,0%. Detalhes e custo em poder de detecção em
+`docs/experiments.md`. Os limites fixos de PSI por feature continuam como
+estão, porque a regra por feature já exige o teste com BH e o efeito mínimo.
 
 Todo alerta traz evidências: valor, limites, p-valor ajustado, tamanho do
 efeito, tamanho do lote e, para performance, o ROC-AUC de referência e o atual.
@@ -126,7 +140,8 @@ efeito, tamanho do lote e, para performance, o ROC-AUC de referência e o atual.
 | `shift_categorical` | covariate | aumenta a participação de uma categoria |
 | `inject_missing` | covariate | apaga uma fração dos valores (falha de coleta) |
 | `prior_shift` | label | reamostra para mudar a taxa de positivos |
-| `concept_drift` | concept | inverte rótulos num subgrupo, sem mudar X |
+| `permute_labels` | concept (puro) | embaralha os rótulos de uma fração das linhas: X e a taxa de positivos não mudam, a relação X→y enfraquece |
+| `concept_drift` | concept + label | inverte rótulos num subgrupo, sem mudar X (também muda a taxa de positivos do subgrupo) |
 
 Os experimentos de poder de detecção e falsos positivos (Fase 3B) usam essas
 funções.
@@ -138,11 +153,13 @@ Cada mês de 2009-07 a 2010-11 é um lote. Arquivos completos:
 `experiments/results/monthly_monitoring.csv` e
 `experiments/results/monthly_monitoring_features.csv`.
 
-**Data drift.** Em todos os 15 meses, entre 9 e 13 das 18 features têm drift.
+**Data drift.** Em todos os 15 meses, entre 9 e 14 das 18 features têm drift.
 
 - Sempre com drift (15/15 meses): os 5 indicadores macroeconômicos (Wasserstein
-  normalizado mediano entre 1,6 e 3,3 desvios padrão), `age` (0,64),
-  `previous` (2,59) e `poutcome` (V de Cramér 0,42).
+  normalizado mediano entre 1,6 e 3,3 desvios padrão), `previous` (2,59),
+  `poutcome` (V de Cramér 0,42) e `pdays` (a proporção de "nunca contatado",
+  que vira ausente, muda; detectado pelo teste de ausentes).
+- Com drift em 14 de 15 meses: `age` (0,64) e `job` (0,20).
 - Nunca com drift: `day_of_week`, `marital`, `housing`, `loan`.
 - `default`, `contact` e `education` têm PSI mediano entre 0,27 e 0,54, mas V
   de Cramér abaixo de 0,1 na maioria dos meses: a mudança é real, mas pequena
@@ -157,6 +174,10 @@ Cada mês de 2009-07 a 2010-11 é um lote. Arquivos completos:
 - O ROC-AUC **não** cai de forma consistente: varia de 0,550 (2009-07, queda
   de 0,121) a 0,807 (2010-08, *acima* da referência). Em 9 dos 15 meses o
   ROC-AUC do lote é maior que o de referência.
+- O alerta de queda de AUC dispara em 3 meses: 2009-07 (critical: queda 0,121
+  com erro padrão 0,047, ou 2,6 EP), 2009-08 (warning: 0,072, 2,9 EP) e
+  2009-10 (warning: 0,054, 1,8 EP). Quedas parecidas em meses pequenos, como
+  2010-04 (0,065 com EP 0,045, só 1,4 EP), não geram alerta: podem ser acaso.
 - Mas, com o limiar 0,5, o modelo passa a dizer "sim" para quase todos:
   recall = 1,000 em 7 meses, e a precisão fica igual à taxa de positivos do
   mês (ex.: 2010-10: precisão 0,456 = taxa de positivos 0,456).
@@ -171,6 +192,8 @@ de previsões positivas ou a calibração.
 ## Referências
 
 - Siddiqi, N. (2006). *Credit Risk Scorecards*. Wiley. (faixas de PSI)
+- Hanley, J. A. & McNeil, B. J. (1982). The meaning and use of the area under
+  a ROC curve. *Radiology*, 143(1), 29–36. (erro padrão do AUC)
 - Benjamini, Y. & Hochberg, Y. (1995). Controlling the false discovery rate.
   *Journal of the Royal Statistical Society B*, 57(1), 289–300.
 - Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences*

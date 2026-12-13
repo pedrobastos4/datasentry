@@ -9,7 +9,9 @@ Tipos de mudança simulados (definições em docs/methods.md):
 - **covariate shift** (data drift): muda a distribuição de X;
   `shift_numeric`, `scale_numeric`, `shift_categorical`, `inject_missing`;
 - **prior shift** (label drift): muda a proporção das classes; `prior_shift`;
-- **concept drift**: muda a relação entre X e y, sem mudar X; `concept_drift`.
+- **concept drift**: muda a relação entre X e y, sem mudar X; `permute_labels`
+  (puro: mantém a taxa de positivos) e `concept_drift` (inverte rótulos num
+  subgrupo, o que também muda a taxa de positivos).
 """
 
 from __future__ import annotations
@@ -106,13 +108,29 @@ def prior_shift(
     )
 
 
+def permute_labels(y: pd.Series, fraction: float, seed: int) -> tuple[pd.Series, Params]:
+    """Concept drift "puro": embaralha os rótulos de uma fração das linhas.
+
+    X não muda e a taxa de positivos também não (os rótulos só trocam de
+    lugar), mas a relação entre X e y enfraquece: com fraction=1, o rótulo
+    fica independente de X e o ROC-AUC esperado cai para 0,5.
+    """
+    rng = np.random.default_rng(seed)
+    chosen = np.flatnonzero(rng.random(len(y)) < fraction)
+    values = y.to_numpy().copy()
+    values[chosen] = rng.permutation(values[chosen])
+    params = {"type": "permute_labels", "fraction": fraction, "n_permuted": int(chosen.size)}
+    return pd.Series(values, index=y.index, name=y.name), {**params, "seed": seed}
+
+
 def concept_drift(
     x: pd.DataFrame, y: pd.Series, mask: pd.Series, flip_fraction: float, seed: int
 ) -> tuple[pd.Series, Params]:
     """Inverte o rótulo de uma fração das linhas de um subgrupo (`mask`).
 
-    X fica igual: os detectores de data drift não veem nada; só a performance
-    (com rótulos) revela a mudança.
+    X fica igual: os detectores de data drift não veem nada. Atenção: inverter
+    rótulos também muda a taxa de positivos do subgrupo (é concept drift
+    misturado com prior shift); para concept drift puro, use `permute_labels`.
     """
     rng = np.random.default_rng(seed)
     flip = mask.to_numpy() & (rng.random(len(y)) < flip_fraction)
