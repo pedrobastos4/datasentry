@@ -268,3 +268,13 @@ def test_alert_counts_are_not_limited_by_listing(
     assert len(listed) == 1
     assert sum(counts.values()) == len(client.get("/alerts").json()) > 1
     assert client.get("/alerts/counts", params={"acknowledged": True}).json() == {}
+
+
+def test_cross_site_requests_are_refused(client: TestClient) -> None:
+    evil = {"Origin": "https://site-malicioso.example"}
+
+    assert client.post("/alerts/1/acknowledge", headers=evil).status_code == 403
+    assert client.get("/health", headers={"Host": "rebinding.example"}).status_code == 400
+    # Sem Origin (dashboard, scripts) ou da própria origem: passa.
+    assert client.post("/models/sync").status_code == 200
+    assert client.post("/models/sync", headers={"Origin": "http://testserver"}).status_code == 200

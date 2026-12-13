@@ -116,3 +116,42 @@ cobre os gráficos interativos, com estilo próprio (skill dataviz).
 
 **Dependências separadas** (`pip install -e ".[dashboard]"`): a API não
 precisa do Streamlit, então a imagem Docker da API fica menor (Fase 6).
+
+## D8. Imagens Docker enxutas, sem root, com versões travadas (Fase 6)
+
+**Decisão:** uma imagem para a API (`docker/api.Dockerfile`) e outra para o
+dashboard (`docker/dashboard.Dockerfile`), as duas com `python:3.12-slim`,
+usuário sem privilégios (uid 10001) e `pip install -c requirements.lock`.
+
+**Por quê:**
+- `slim` e não `alpine`: numpy, scipy e scikit-learn têm wheels prontos para
+  Debian (glibc); no Alpine (musl) seria preciso compilar.
+- O `requirements.lock` como *constraints* fixa as versões testadas, sem
+  obrigar a instalar pacotes que só existem no ambiente de desenvolvimento.
+- Os modelos treinados entram por volume (`./artifacts`, só leitura), e não
+  dentro da imagem: trocar de modelo não exige reconstruir nada.
+- O `.dockerignore` deixa de fora o `.env`, os dados e o `.git`: a senha
+  nunca vai parar numa camada da imagem.
+- A API roda `alembic upgrade head` ao subir: o banco sempre fica na versão
+  do código.
+
+**Tamanhos medidos:** API 769 MB, dashboard 1,27 GB (o Streamlit e o Plotly
+pesam). Separar as duas imagens evita levar o Streamlit para a API (D7).
+
+## D9. Sem autenticação, mas com proteção de Host/Origin (Fase 6)
+
+**Contexto:** a revisão de segurança apontou que, sem login, uma página
+maliciosa aberta no navegador consegue mandar POSTs para a API local (CSRF):
+por exemplo, marcar todos os alertas como vistos. A API escutar só em
+127.0.0.1 não impede isso, porque quem manda a requisição é o próprio
+navegador da pessoa.
+
+**Decisão:** um middleware (`api/origin.py`) aceita só os hosts de
+`DATASENTRY_ALLOWED_HOSTS` e recusa POST/PUT/PATCH/DELETE com `Origin` de
+outro site. Autenticação completa (usuários, chaves) fica fora do escopo.
+
+**Por quê:** resolve o ataque concreto com pouco código e sem mudar nada para
+o dashboard e os scripts (que não mandam `Origin`). Um sistema de login
+exigiria guardar e rodar segredos, sem ganho para um painel local.
+**Limitação:** isso não substitui autenticação. Expor a API na internet
+continua exigindo login e HTTPS.

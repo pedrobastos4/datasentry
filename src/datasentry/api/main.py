@@ -16,18 +16,16 @@ from fastapi.responses import JSONResponse
 
 from datasentry import __version__
 from datasentry.api.limits import MULTIPART_OVERHEAD_BYTES, BodySizeLimitMiddleware
+from datasentry.api.origin import OriginCheckMiddleware
 from datasentry.api.routes import router
 from datasentry.api.service import NotFoundError
-from datasentry.config import get_settings
+from datasentry.config import Settings, get_settings
 from datasentry.data.validation import UploadValidationError
 from datasentry.monitoring.alerts import AlertConfigError
 
 
-def default_body_limit() -> int:
-    return get_settings().max_upload_bytes + MULTIPART_OVERHEAD_BYTES
-
-
-def create_app(body_limit: Callable[[], int] = default_body_limit) -> FastAPI:
+def create_app(settings: Callable[[], Settings] = get_settings) -> FastAPI:
+    """Monta a API. `settings` é lido a cada requisição (os testes trocam por outro)."""
     app = FastAPI(
         title="DataSentry API",
         version=__version__,
@@ -37,7 +35,12 @@ def create_app(body_limit: Callable[[], int] = default_body_limit) -> FastAPI:
         ),
     )
     app.include_router(router)
-    app.add_middleware(BodySizeLimitMiddleware, limit_bytes=body_limit)
+    # O último adicionado roda primeiro: Host/Origin, depois o limite de tamanho.
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        limit_bytes=lambda: settings().max_upload_bytes + MULTIPART_OVERHEAD_BYTES,
+    )
+    app.add_middleware(OriginCheckMiddleware, allowed_hosts=lambda: settings().allowed_hosts)
 
     @app.exception_handler(UploadValidationError)
     def upload_error(_: Request, exc: UploadValidationError) -> JSONResponse:

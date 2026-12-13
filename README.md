@@ -2,6 +2,7 @@
 
 **Monitoring for machine learning models in production: data drift, prediction drift and performance degradation, with configurable, evidence-backed alerts.**
 
+[![CI](https://github.com/pedrobastos4/datasentry/actions/workflows/ci.yml/badge.svg)](https://github.com/pedrobastos4/datasentry/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.10-F7931E?logo=scikitlearn&logoColor=white)
 ![pandas](https://img.shields.io/badge/pandas-3-150458?logo=pandas&logoColor=white)
@@ -9,8 +10,8 @@
 ![Types: mypy strict](https://img.shields.io/badge/types-mypy%20strict-2A6DB2)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Status:** work in progress. Phases 1–5 (data, model, monitoring, experiments, API,
-> database and dashboard) are done. Quality and publication are next (see [Roadmap](#roadmap)).
+> **Status:** work in progress. Phases 1–6 (data, model, monitoring, experiments, API,
+> database, dashboard and quality) are done. Publication is next (see [Roadmap](#roadmap)).
 
 ---
 
@@ -122,7 +123,7 @@ python experiments/drift_experiments.py     # rerun the experiments (~10 min)
 Quality checks:
 
 ```powershell
-python -m pytest        # 140 tests (19 need PostgreSQL; skipped if it is not running)
+python -m pytest --cov  # 163 tests (21 need PostgreSQL; skipped if it is not running)
 python -m ruff check .
 python -m mypy          # strict mode
 ```
@@ -150,6 +151,13 @@ python -m streamlit run src/datasentry/dashboard/app.py
 
 Details in [docs/dashboard.md](docs/dashboard.md).
 
+Everything in Docker (database, API and dashboard; train the model first, the
+images read it from `artifacts/`):
+
+```powershell
+docker compose up -d --build       # API on :8000, dashboard on :8501 (127.0.0.1 only)
+```
+
 ## Project structure
 
 ```
@@ -163,7 +171,9 @@ datasentry/
 │   └── dashboard/     # Streamlit app, API client, Plotly charts
 ├── configs/alerts.yaml  # alert rules and the rationale for each threshold
 ├── migrations/          # Alembic database migrations
-├── docker-compose.yml   # PostgreSQL
+├── docker-compose.yml   # PostgreSQL, API and dashboard
+├── docker/              # Dockerfiles (non-root, slim) and database init
+├── .github/workflows/   # CI: Ruff, mypy, tests with PostgreSQL, coverage gate, image builds
 ├── experiments/         # reproducible scripts + results/ (CSV)
 ├── scripts/             # load the real production months through the API
 ├── notebooks/           # exploratory data analysis
@@ -181,6 +191,7 @@ datasentry/
 | [docs/decisions.md](docs/decisions.md) | Technical decisions with the numbers behind them |
 | [docs/api.md](docs/api.md) | How to run the API, routes, upload validation, database schema |
 | [docs/dashboard.md](docs/dashboard.md) | Dashboard pages and the visualization decisions behind each chart |
+| [docs/quality.md](docs/quality.md) | Coverage, code and security review results, CI and Docker |
 | [notebooks/01_eda_bank_marketing.ipynb](notebooks/01_eda_bank_marketing.ipynb) | Exploratory analysis: timeline, class balance, leakage |
 
 ## Roadmap
@@ -190,7 +201,7 @@ datasentry/
 - [x] **Phase 3 — Monitoring and experiments:** drift detection, alerts, simulation, calibration
 - [x] **Phase 4 — Backend:** PostgreSQL (Docker), Alembic migrations, FastAPI, integration tests
 - [x] **Phase 5 — Interface:** Streamlit dashboard (talks only to the API)
-- [ ] **Phase 6 — Quality:** coverage, code and security review, CI on GitHub Actions
+- [x] **Phase 6 — Quality:** coverage, code and security review, Docker images, CI on GitHub Actions
 - [ ] **Phase 7 — Publication:** diagrams, screenshots and a technical presentation
 
 ## Data and license

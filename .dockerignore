@@ -1,0 +1,17 @@
+# Nada disso entra na imagem: segredos, ambientes locais, dados e caches.
+.env
+.env.*
+!.env.example
+.git
+.venv
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.coverage
+**/__pycache__
+data
+artifacts
+notebooks
+experiments
+tests
+docs
