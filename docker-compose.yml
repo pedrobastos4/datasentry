@@ -1,12 +1,15 @@
 # Serviços do DataSentry.
 #
-# Fase 4: só o PostgreSQL. A API e o dashboard entram no Compose na Fase 6.
 # As credenciais vêm do arquivo .env (copie de .env.example; o .env não vai
-# para o Git).
+# para o Git). Os modelos treinados precisam existir em artifacts/ antes
+# (python -m datasentry.models.train).
 #
-# Subir:   docker compose up -d db
-# Parar:   docker compose down          (os dados ficam no volume pgdata)
-# Apagar:  docker compose down -v       (apaga também os dados)
+# Tudo:          docker compose up -d --build   (API :8000, dashboard :8501)
+# Só o banco:    docker compose up -d db        (para rodar a API fora do Docker)
+# Parar:         docker compose down            (os dados ficam no volume pgdata)
+# Apagar:        docker compose down -v         (apaga também os dados)
+#
+# Todas as portas são publicadas só em 127.0.0.1: nada fica exposto na rede.
 
 services:
   db:
@@ -27,6 +30,36 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    environment:
+      # Dentro da rede do Compose o banco se chama "db".
+      DATASENTRY_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-datasentry}
+      DATASENTRY_MAX_UPLOAD_MB: ${DATASENTRY_MAX_UPLOAD_MB:-10}
+      # "api" é o nome usado pelo dashboard dentro da rede do Compose.
+      DATASENTRY_ALLOWED_HOSTS: '["127.0.0.1","localhost","::1","api"]'
+    volumes:
+      - ./artifacts:/app/artifacts:ro
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/dashboard.Dockerfile
+    environment:
+      DATASENTRY_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

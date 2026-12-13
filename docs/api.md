@@ -152,6 +152,12 @@ python -m pytest -m integration       # só integração
   arquivo inteiro num temporário antes de a rota checar o tamanho.
 - O nome do arquivo é reduzido ao nome-base (sem caminho) antes de ser salvo.
 - Todas as consultas usam o SQLAlchemy com parâmetros (sem SQL montado com texto do usuário).
-- **Limitação:** a API ainda não tem autenticação. Ela foi pensada para rodar
-  localmente; antes de expô-la, é preciso adicionar autenticação (ex.: chave de
-  API) e HTTPS. Isso será reavaliado na revisão de segurança da Fase 6.
+- **CSRF e DNS rebinding** (`src/datasentry/api/origin.py`): o cabeçalho `Host`
+  precisa estar em `DATASENTRY_ALLOWED_HOSTS` (senão 400), e um POST/DELETE
+  mandado por um navegador com `Origin` de outro site é recusado (403). Sem
+  isso, qualquer página aberta no navegador poderia, por exemplo, marcar todos
+  os alertas como vistos em `http://127.0.0.1:8000`. O dashboard e os scripts
+  não mandam `Origin` e passam normalmente.
+- **Limitação:** a API não tem autenticação (decisão D9). Ela foi pensada para
+  rodar localmente ou numa rede interna; antes de expô-la na internet, é
+  preciso adicionar autenticação (ex.: chave de API ou OAuth) e HTTPS.

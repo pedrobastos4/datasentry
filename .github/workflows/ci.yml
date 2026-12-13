@@ -1,0 +1,81 @@
+# Integração contínua: roda a cada push e pull request na main.
+# 1. qualidade: Ruff (lint + formatação) e Mypy
+# 2. testes: unitários + integração com um PostgreSQL de verdade, e a meta de
+#    cobertura (>= 80% em monitoring/ e data/)
+# 3. docker: as duas imagens precisam construir
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Instalar dependências (versões do requirements.lock)
+        run: pip install -c requirements.lock -e ".[dev,dashboard]"
+      - name: Ruff (lint)
+        run: ruff check .
+      - name: Ruff (formatação)
+        run: ruff format --check .
+      - name: Mypy
+        run: mypy
+
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        # Banco descartável, só existe durante o job (senha não é segredo real).
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: datasentry_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d datasentry_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATASENTRY_TEST_DATABASE_URL: postgresql+psycopg://ci:ci-only-password@localhost:5432/datasentry_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Instalar dependências (versões do requirements.lock)
+        run: pip install -c requirements.lock -e ".[dev,dashboard]"
+      - name: Testes + cobertura do projeto todo
+        run: pytest --cov --cov-report=term
+      - name: Meta de cobertura (monitoring/ e data/ >= 80%)
+        run: >-
+          coverage report --fail-under=80
+          --include="*/datasentry/monitoring/*,*/datasentry/data/*"
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Imagem da API
+        run: docker build -f docker/api.Dockerfile -t datasentry-api .
+      - name: Imagem do dashboard
+        run: docker build -f docker/dashboard.Dockerfile -t datasentry-dashboard .

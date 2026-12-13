@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     artifacts_dir: Path = Path("artifacts") / "bank_marketing"
     alerts_path: Path = Path("configs") / "alerts.yaml"
     max_upload_mb: float = Field(default=10, gt=0)
+    # Hosts aceitos no cabeçalho Host/Origin (proteção contra CSRF e DNS rebinding).
+    # No .env é uma lista JSON: DATASENTRY_ALLOWED_HOSTS=["127.0.0.1","localhost","api"]
+    allowed_hosts: list[str] = Field(default_factory=lambda: ["127.0.0.1", "localhost", "::1"])
 
     @property
     def max_upload_bytes(self) -> int:
