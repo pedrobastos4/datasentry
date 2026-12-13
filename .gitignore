@@ -1,3 +1,10 @@
+# --- DataSentry ---
+# Dados brutos e processados: baixados por script, nunca versionados.
+data/*
+!data/README.md
+# Modelos treinados (.joblib): regenerados pelo script de treino.
+artifacts/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
