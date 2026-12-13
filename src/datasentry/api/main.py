@@ -9,17 +9,25 @@ Documentação interativa: http://127.0.0.1:8000/docs
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 
 from datasentry import __version__
+from datasentry.api.limits import MULTIPART_OVERHEAD_BYTES, BodySizeLimitMiddleware
 from datasentry.api.routes import router
 from datasentry.api.service import NotFoundError
+from datasentry.config import get_settings
 from datasentry.data.validation import UploadValidationError
 from datasentry.monitoring.alerts import AlertConfigError
 
 
-def create_app() -> FastAPI:
+def default_body_limit() -> int:
+    return get_settings().max_upload_bytes + MULTIPART_OVERHEAD_BYTES
+
+
+def create_app(body_limit: Callable[[], int] = default_body_limit) -> FastAPI:
     app = FastAPI(
         title="DataSentry API",
         version=__version__,
@@ -29,6 +37,7 @@ def create_app() -> FastAPI:
         ),
     )
     app.include_router(router)
+    app.add_middleware(BodySizeLimitMiddleware, limit_bytes=body_limit)
 
     @app.exception_handler(UploadValidationError)
     def upload_error(_: Request, exc: UploadValidationError) -> JSONResponse:

@@ -50,7 +50,8 @@ def read_csv_upload(content: bytes, max_bytes: int) -> pd.DataFrame:
     except UnicodeDecodeError as exc:
         raise UploadValidationError("O arquivo precisa estar em UTF-8.") from exc
 
-    header = text.splitlines()[0]
+    # Primeira linha não vazia (o pandas também pula linhas em branco no início).
+    header = next(line for line in text.splitlines() if line.strip())
     try:
         separator = csv.Sniffer().sniff(header, delimiters=SUPPORTED_SEPARATORS).delimiter
     except csv.Error:

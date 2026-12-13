@@ -141,3 +141,13 @@ def test_theme_for() -> None:
     assert theme_for("dark") is DARK
     assert theme_for("light") is LIGHT
     assert theme_for(None) is LIGHT
+
+
+def test_prediction_chart_handles_psi_zero_on_log_axis() -> None:
+    zero = batch(1, "igual")
+    zero["report"]["prediction_psi"] = 0.0
+
+    fig = charts.prediction_psi_chart(charts.timeline_frame([zero]), LIGHT, (0.1, 0.25))
+
+    assert fig.data[0].y[0] == pytest.approx(1e-4)
+    assert fig.layout.yaxis.range[0] <= -4

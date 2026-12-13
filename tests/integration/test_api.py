@@ -254,3 +254,17 @@ def test_batch_summary_includes_auc_uncertainty(
 
     assert report["roc_auc_drop_se"] > 0
     assert report["label_coverage"] == 1.0
+
+
+def test_alert_counts_are_not_limited_by_listing(
+    client: TestClient, model_id: int, production_batch: pd.DataFrame
+) -> None:
+    production_batch["age"] = production_batch["age"] + 40
+    upload(client, model_id, production_batch)
+    listed = client.get("/alerts", params={"limit": 1}).json()
+
+    counts = client.get("/alerts/counts", params={"model_id": model_id}).json()
+
+    assert len(listed) == 1
+    assert sum(counts.values()) == len(client.get("/alerts").json()) > 1
+    assert client.get("/alerts/counts", params={"acknowledged": True}).json() == {}

@@ -146,7 +146,10 @@ python -m pytest -m integration       # só integração
 - Senhas só no `.env` (fora do Git). O `docker-compose.yml` recusa subir sem
   `POSTGRES_USER` e `POSTGRES_PASSWORD`.
 - O Postgres escuta só em `127.0.0.1`, então não fica exposto na rede.
-- O upload é lido até o limite + 1 byte, nunca inteiro na memória.
+- Corpos acima do limite são recusados (413) por um middleware **antes** de o
+  FastAPI ler o upload: pelo `Content-Length` ou, sem ele, contando os bytes
+  recebidos (`src/datasentry/api/limits.py`). Sem isso, o Starlette gravaria o
+  arquivo inteiro num temporário antes de a rota checar o tamanho.
 - O nome do arquivo é reduzido ao nome-base (sem caminho) antes de ser salvo.
 - Todas as consultas usam o SQLAlchemy com parâmetros (sem SQL montado com texto do usuário).
 - **Limitação:** a API ainda não tem autenticação. Ela foi pensada para rodar

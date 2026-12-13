@@ -214,7 +214,7 @@ def prediction_psi_chart(
     fig = go.Figure(
         go.Scatter(
             x=frame["lote"],
-            y=frame["PSI previsões"],
+            y=frame["PSI previsões"].clip(lower=1e-4),
             mode="lines+markers",
             line={"color": theme.accent, "width": LINE_WIDTH, "shape": "linear"},
             marker=_marker(theme, theme.accent),
@@ -223,7 +223,8 @@ def prediction_psi_chart(
     )
     _layout(fig, theme)
     _batch_axis(fig, frame)
-    values = frame["PSI previsões"].dropna()
+    # PSI 0 (distribuição idêntica) não existe em eixo log: piso de 1e-4, como nas features.
+    values = frame["PSI previsões"].dropna().clip(lower=1e-4)
     low = min(0.05, values.min() / 2) if not values.empty else 0.05
     high = max(1.0, values.max() * 2) if not values.empty else 1.0
     fig.update_yaxes(

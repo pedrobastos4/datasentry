@@ -108,3 +108,28 @@ def test_save_and_load_roundtrip(bank_like: pd.DataFrame, tmp_path: Path) -> Non
     np.testing.assert_allclose(
         loaded_model.predict_proba(x)[:, 1], result.model.predict_proba(x)[:, 1], rtol=1e-12
     )
+
+
+def test_main_fails_clearly_without_dataset(tmp_path: Path) -> None:
+    from datasentry.models.train import main
+
+    assert main(["--data", str(tmp_path / "nao_existe.csv")]) == 1
+
+
+def test_run_saves_versioned_model_with_reference_and_metadata(
+    bank_like: pd.DataFrame, tmp_path: Path
+) -> None:
+    from datasentry.models.persistence import load_reference_sample
+    from datasentry.models.train import run
+
+    data = tmp_path / "bank.csv"
+    bank_like.to_csv(data, sep=";", index=False)
+
+    directory = run(data, tmp_path / "artifacts", seed=0, reference_end="2008-12")
+
+    _, metadata = load_model(directory)
+    assert metadata["version"] == directory.name
+    assert len(metadata["dataset"]["sha256"]) == 64
+    assert metadata["dataset"]["n_rows"] == len(bank_like)
+    assert "scikit-learn" in metadata["environment"]
+    assert len(load_reference_sample(directory)) > 0

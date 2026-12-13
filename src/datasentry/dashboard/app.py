@@ -49,7 +49,9 @@ def current_theme() -> Theme:
 
 
 def fmt(value: float | None, digits: int = 3) -> str:
-    return "—" if value is None else f"{value:.{digits}f}".replace(".", ",")
+    if value is None or value != value:  # None ou NaN
+        return "—"
+    return f"{value:.{digits}f}".replace(".", ",")
 
 
 def show_chart(figure: Any, table: pd.DataFrame, caption: str) -> None:
@@ -128,7 +130,7 @@ def overview_page() -> None:
         return
     batches: list[dict[str, Any]] = fetch("list_batches", model["id"])
     rules: list[dict[str, Any]] = fetch("list_alert_rules")
-    pending = fetch("list_alerts", model_id=model["id"], acknowledged=False)
+    pending: dict[str, int] = fetch("count_alerts", model_id=model["id"], acknowledged=False)
     theme = current_theme()
     frame = charts.timeline_frame(batches)
 
@@ -138,7 +140,7 @@ def overview_page() -> None:
 
     last = batches[-1]
     labeled = frame[frame["ROC-AUC"].notna()]
-    n_critical = sum(1 for a in pending if a["severity"] == "critical")
+    n_critical = pending.get("critical", 0)
     cols = st.columns(4)
     cols[0].metric("Lotes monitorados", len(batches))
     cols[1].metric("Alertas critical pendentes", n_critical)
@@ -404,12 +406,15 @@ def alerts_page() -> None:
         use_container_width=True,
         on_select="rerun",
         selection_mode="multi-row",
-        key="alerts_selection",
+        # A chave muda depois de cada "marcar": a seleção antiga (por posição)
+        # nunca aponta para outra linha da tabela atualizada.
+        key=f"alerts_selection_{st.session_state.get('alerts_version', 0)}",
     )
     rows = selection.selection.rows
     if st.button(f"Marcar {len(rows)} como visto(s)", disabled=not rows):
         for row in rows:
             client().acknowledge_alert(int(table.iloc[row]["id"]))
+        st.session_state["alerts_version"] = st.session_state.get("alerts_version", 0) + 1
         refresh()
         st.rerun()
 

@@ -132,3 +132,9 @@ def test_profile_counts_missing_duplicates_and_stats() -> None:
     assert age["missing"] == 1
     assert age["stats"]["mean"] == pytest.approx(30.0)
     assert job["top_values"] == {"a": 2, "b": 1}
+
+
+def test_leading_blank_lines_do_not_break_separator_detection() -> None:
+    df = read_csv_upload(b"\n\n age;job\n30;admin.\n".replace(b" age", b"age"), MB)
+
+    assert list(df.columns) == ["age", "job"]

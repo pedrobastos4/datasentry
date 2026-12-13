@@ -42,6 +42,7 @@ dev = [
     "pandas-stubs",  # tipos do pandas para o Mypy
     "types-PyYAML",  # tipos do PyYAML para o Mypy
     "httpx2>=2.18",  # cliente HTTP do TestClient da API (sucessor do httpx)
+    "pytest-cov>=6",  # cobertura de testes
 ]
 # Dashboard (Fase 5): instalado com  pip install -e ".[dashboard]"
 # Fica separado porque a API não precisa do Streamlit (imagens Docker menores).
@@ -67,6 +68,15 @@ addopts = "-ra --strict-markers"
 markers = [
     "integration: precisa do PostgreSQL rodando (docker compose up -d db)",
 ]
+
+[tool.coverage.run]
+source = ["datasentry"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_also = ["if __name__ == .__main__.:"]
 
 [tool.ruff]
 line-length = 100
