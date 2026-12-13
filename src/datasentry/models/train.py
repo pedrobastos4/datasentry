@@ -45,7 +45,12 @@ from datasentry.data.bank import (
 )
 from datasentry.data.download import DEFAULT_OUTPUT
 from datasentry.models.evaluation import DEFAULT_THRESHOLD, classification_metrics
-from datasentry.models.persistence import save_model
+from datasentry.models.persistence import (
+    REFERENCE_PROBA_COLUMN,
+    REFERENCE_TARGET_COLUMN,
+    save_model,
+    save_reference_sample,
+)
 from datasentry.models.pipeline import build_pipeline, candidate_models
 
 DEFAULT_SEED = 42
@@ -72,6 +77,9 @@ class TrainingResult:
     model_name: str
     model: Pipeline
     metadata: dict[str, Any] = field(default_factory=dict)
+    # Conjunto de teste (features + alvo + probabilidade prevista): é a
+    # referência do monitoramento, porque as previsões são fora da amostra.
+    reference_sample: pd.DataFrame | None = None
 
 
 def split_train_val_test(
@@ -131,6 +139,9 @@ def train(
     # O teste é usado aqui, uma única vez, só para o modelo já escolhido.
     test_proba = best_model.predict_proba(splits.x_test)[:, 1]
     test_metrics = classification_metrics(splits.y_test, test_proba, threshold)
+    reference_sample = splits.x_test.assign(
+        **{REFERENCE_TARGET_COLUMN: splits.y_test, REFERENCE_PROBA_COLUMN: test_proba}
+    )
 
     metadata: dict[str, Any] = {
         "model_name": best_name,
@@ -161,7 +172,7 @@ def train(
         "validation_metrics": val_metrics,
         "test_metrics": test_metrics,
     }
-    return TrainingResult(best_name, best_model, metadata)
+    return TrainingResult(best_name, best_model, metadata, reference_sample)
 
 
 def environment_versions() -> dict[str, str]:
@@ -196,6 +207,8 @@ def run(
         "environment": environment_versions(),
     }
     directory = save_model(result.model, result.metadata, artifacts_dir / model_version)
+    if result.reference_sample is not None:
+        save_reference_sample(result.reference_sample, directory)
     logger.info("Modelo escolhido: %s", result.model_name)
     logger.info("Teste: %s", _summary(result.metadata["test_metrics"]))
     logger.info("Salvo em %s", directory)
