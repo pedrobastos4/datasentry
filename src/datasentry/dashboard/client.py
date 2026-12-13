@@ -120,6 +120,17 @@ class ApiClient:
         result: list[dict[str, Any]] = self._request("GET", "/alerts", params=params)
         return result
 
+    def count_alerts(
+        self, *, model_id: int | None = None, acknowledged: bool | None = None
+    ) -> dict[str, int]:
+        params: dict[str, Any] = {}
+        if model_id is not None:
+            params["model_id"] = model_id
+        if acknowledged is not None:
+            params["acknowledged"] = str(acknowledged).lower()
+        result: dict[str, int] = self._request("GET", "/alerts/counts", params=params)
+        return result
+
     def list_alert_rules(self) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = self._request("GET", "/alert-rules")
         return result

@@ -13,8 +13,8 @@ from typing import Any
 
 import pandas as pd
 from sklearn.pipeline import Pipeline
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
 
 from datasentry.api.serialization import finite_or_none, to_jsonable
 from datasentry.data.validation import (
@@ -254,6 +254,8 @@ def list_batches(session: Session, model_id: int) -> list[Batch]:
         select(Batch)
         .where(Batch.model_version_id == model_id)
         .order_by(Batch.uploaded_at, Batch.id)
+        # Carrega relatórios e alertas junto (evita uma consulta por lote).
+        .options(selectinload(Batch.report).selectinload(Report.alerts))
     )
     return list(session.scalars(query))
 
@@ -274,7 +276,7 @@ def list_alerts(
     acknowledged: bool | None = None,
     limit: int = 100,
 ) -> list[AlertRecord]:
-    query = select(AlertRecord).join(Report).join(Batch)
+    query = select(AlertRecord).join(Report).join(Batch).options(selectinload(AlertRecord.report))
     if model_id is not None:
         query = query.where(Batch.model_version_id == model_id)
     if severity is not None:
@@ -284,6 +286,20 @@ def list_alerts(
         query = query.where(column.is_not(None) if acknowledged else column.is_(None))
     query = query.order_by(AlertRecord.created_at.desc(), AlertRecord.id.desc()).limit(limit)
     return list(session.scalars(query))
+
+
+def count_alerts(
+    session: Session, *, model_id: int | None = None, acknowledged: bool | None = None
+) -> dict[str, int]:
+    """Total de alertas por severidade (sem o limite da listagem)."""
+    query = select(AlertRecord.severity, func.count()).join(Report).join(Batch)
+    if model_id is not None:
+        query = query.where(Batch.model_version_id == model_id)
+    if acknowledged is not None:
+        column = AlertRecord.acknowledged_at
+        query = query.where(column.is_not(None) if acknowledged else column.is_(None))
+    rows = session.execute(query.group_by(AlertRecord.severity)).all()
+    return {severity: int(total) for severity, total in rows}
 
 
 def acknowledge_alert(session: Session, alert_id: int) -> AlertRecord:

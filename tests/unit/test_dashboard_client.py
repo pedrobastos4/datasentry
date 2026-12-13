@@ -113,6 +113,7 @@ def test_other_routes_hit_expected_paths() -> None:
     api.get_batch(7)
     api.get_report(7)
     api.list_alert_rules()
+    api.count_alerts(model_id=2, acknowledged=False)
     api.acknowledge_alert(9)
     api.close()
 
@@ -122,5 +123,6 @@ def test_other_routes_hit_expected_paths() -> None:
         ("GET", "/batches/7"),
         ("GET", "/batches/7/report"),
         ("GET", "/alert-rules"),
+        ("GET", "/alerts/counts"),
         ("POST", "/alerts/9/acknowledge"),
     ]

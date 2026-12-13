@@ -82,7 +82,8 @@ def upload_batch(
 ) -> BatchDetail:
     """Envia um lote de produção: valida, monitora, gera alertas e salva."""
     model = service.get_model(session, model_id)
-    # Lê no máximo limite + 1 byte: um arquivo enorme não é carregado inteiro.
+    # O middleware (api/limits.py) já barra corpos grandes antes desta rota;
+    # aqui o limite vale só para o arquivo, sem o envelope multipart.
     content = file.file.read(settings.max_upload_bytes + 1)
     batch = service.ingest_batch(
         session,
@@ -150,6 +151,14 @@ def list_alert_rules(settings: SettingsDep) -> list[AlertRuleOut]:
     """Regras de alerta em uso (configs/alerts.yaml), com limites e justificativas."""
     rules = service.cached_rules(settings.alerts_path.as_posix())
     return [AlertRuleOut.model_validate(asdict(rule)) for rule in rules]
+
+
+@router.get("/alerts/counts", response_model=dict[str, int], tags=["alertas"])
+def count_alerts(
+    session: SessionDep, model_id: int | None = None, acknowledged: bool | None = None
+) -> dict[str, int]:
+    """Quantos alertas há de cada severidade (ex.: {"critical": 12, "warning": 3})."""
+    return service.count_alerts(session, model_id=model_id, acknowledged=acknowledged)
 
 
 @router.post("/alerts/{alert_id}/acknowledge", response_model=AlertOut, tags=["alertas"])

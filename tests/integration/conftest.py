@@ -22,6 +22,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from datasentry.api.limits import MULTIPART_OVERHEAD_BYTES
 from datasentry.api.main import create_app
 from datasentry.config import Settings, get_settings
 from datasentry.db.models import Base
@@ -111,7 +112,7 @@ def settings(database_url: str, artifacts_dir: Path) -> Settings:
 
 @pytest.fixture
 def client(session_factory: sessionmaker[Session], settings: Settings) -> Iterator[TestClient]:
-    app = create_app()
+    app = create_app(body_limit=lambda: settings.max_upload_bytes + MULTIPART_OVERHEAD_BYTES)
 
     def override_session() -> Iterator[Session]:
         with session_factory() as session:
