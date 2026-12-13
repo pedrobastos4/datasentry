@@ -1,0 +1,60 @@
+# Arquivo central de configuração do projeto (PEP 518 / PEP 621).
+# Define como o pacote é construído, suas dependências e a configuração
+# das ferramentas de qualidade (pytest, Ruff, Mypy).
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "datasentry"
+version = "0.1.0"
+description = "Monitoring platform for ML models in production: data drift, prediction drift and performance degradation."
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Pedro Bastos" }]
+# Só as dependências que o código usa nesta fase. As demais (scikit-learn,
+# FastAPI, SQLAlchemy...) entram na fase em que forem necessárias.
+dependencies = [
+    "numpy>=2",
+    "pandas>=3",
+    "scipy>=1.13",
+]
+
+[project.optional-dependencies]
+# Ferramentas de desenvolvimento: instaladas com  pip install -e ".[dev]"
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # erros de estilo (pycodestyle)
+    "W",   # avisos de estilo (pycodestyle)
+    "F",   # erros lógicos (pyflakes): imports e variáveis não usados etc.
+    "I",   # ordem dos imports (isort)
+    "B",   # bugs comuns (flake8-bugbear)
+    "UP",  # sintaxe moderna de Python (pyupgrade)
+    "N",   # convenções de nomes (pep8-naming)
+    "SIM", # simplificações (flake8-simplify)
+]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src", "tests"]
