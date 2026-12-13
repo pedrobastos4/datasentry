@@ -99,3 +99,20 @@ padrão do AUC sem drift é 0,12 e o PSI das previsões chega a 0,19 por puro
 acaso. Abaixo de 30, os testes quase não têm poder. O 30 é um piso prático,
 não um número calculado; o aviso de 500 vem da tabela de calibração (a partir
 de 500 linhas, o p95 do PSI das previsões fica abaixo de 0,05).
+
+## D7. Dashboard em Streamlit, falando só com a API (Fase 5)
+
+**Decisão:** o dashboard usa apenas a API HTTP (cliente em
+`dashboard/client.py`); ele não importa o SQLAlchemy nem lê o banco.
+
+**Por quê:** uma única porta de entrada (validação, regras e formato de
+resposta num lugar só), e a API fica testada pelo uso real. Se o dashboard
+lesse o banco direto, duas partes do código precisariam conhecer o schema.
+**Custo:** uma requisição a mais por tela; resolvido com cache de 30 s.
+
+**Streamlit e não React/Dash:** é Python puro (o perfil da equipe) e serve
+bem para um painel interno. A limitação é o controle fino do layout. O Plotly
+cobre os gráficos interativos, com estilo próprio (skill dataviz).
+
+**Dependências separadas** (`pip install -e ".[dashboard]"`): a API não
+precisa do Streamlit, então a imagem Docker da API fica menor (Fase 6).

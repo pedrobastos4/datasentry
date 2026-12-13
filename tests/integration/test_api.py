@@ -235,3 +235,22 @@ def test_deleting_batch_removes_report_and_alerts(
     with session_factory() as session:
         assert session.scalar(select(func.count()).select_from(AlertRecord)) == 0
         assert session.scalar(select(func.count()).select_from(FeatureDriftRecord)) == 0
+
+
+def test_alert_rules_are_exposed_with_rationale(client: TestClient) -> None:
+    rules = {r["id"]: r for r in client.get("/alert-rules").json()}
+
+    assert "prediction_psi" in {r["metric"] for r in rules.values()}
+    assert all(r["warning"] < r["critical"] for r in rules.values())
+    assert all(r["rationale"] for r in rules.values())
+
+
+def test_batch_summary_includes_auc_uncertainty(
+    client: TestClient, model_id: int, production_batch: pd.DataFrame
+) -> None:
+    upload(client, model_id, production_batch)
+
+    report = client.get(f"/models/{model_id}/batches").json()[0]["report"]
+
+    assert report["roc_auc_drop_se"] > 0
+    assert report["label_coverage"] == 1.0

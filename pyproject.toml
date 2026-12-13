@@ -43,6 +43,13 @@ dev = [
     "types-PyYAML",  # tipos do PyYAML para o Mypy
     "httpx2>=2.18",  # cliente HTTP do TestClient da API (sucessor do httpx)
 ]
+# Dashboard (Fase 5): instalado com  pip install -e ".[dashboard]"
+# Fica separado porque a API não precisa do Streamlit (imagens Docker menores).
+dashboard = [
+    "streamlit>=1.40",
+    "plotly>=6",
+    "httpx2>=2.18",  # cliente HTTP para falar com a API
+]
 # Análise exploratória em notebook: instaladas com  pip install -e ".[dev,eda]"
 eda = [
     "plotly>=6",
@@ -87,8 +94,8 @@ python_version = "3.11"
 strict = true
 files = ["src", "tests"]
 
-# scikit-learn, joblib e SciPy não publicam tipos no pacote; o Mypy não deve
+# scikit-learn, joblib, SciPy e Plotly não publicam tipos no pacote; o Mypy não deve
 # falhar por isso.
 [[tool.mypy.overrides]]
-module = ["sklearn.*", "joblib.*", "scipy.*"]
+module = ["sklearn.*", "joblib.*", "scipy.*", "plotly.*"]
 ignore_missing_imports = true

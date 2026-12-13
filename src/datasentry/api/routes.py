@@ -7,6 +7,7 @@ separada, sem travar as outras requisições.
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 from datasentry.api import service
 from datasentry.api.schemas import (
     AlertOut,
+    AlertRuleOut,
     BatchDetail,
     BatchSummary,
     HealthOut,
@@ -141,6 +143,13 @@ def list_alerts(
         limit=limit,
     )
     return [AlertOut.from_record(a) for a in alerts]
+
+
+@router.get("/alert-rules", response_model=list[AlertRuleOut], tags=["alertas"])
+def list_alert_rules(settings: SettingsDep) -> list[AlertRuleOut]:
+    """Regras de alerta em uso (configs/alerts.yaml), com limites e justificativas."""
+    rules = service.cached_rules(settings.alerts_path.as_posix())
+    return [AlertRuleOut.model_validate(asdict(rule)) for rule in rules]
 
 
 @router.post("/alerts/{alert_id}/acknowledge", response_model=AlertOut, tags=["alertas"])

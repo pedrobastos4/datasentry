@@ -77,6 +77,22 @@ class ReportSummary(ORMModel):
     performance_status: str = Field(description="'computed' ou 'not_verifiable' (sem rótulos)")
     roc_auc: float | None
     roc_auc_drop: float | None
+    roc_auc_drop_se: float | None = Field(
+        default=None, description="Erro padrão da queda de AUC (Hanley & McNeil)"
+    )
+    label_coverage: float = Field(default=0.0, description="Fração das linhas com rótulo")
+
+
+class AlertRuleOut(BaseModel):
+    id: str
+    metric: str
+    description: str
+    warning: float
+    critical: float
+    rationale: str
+    require_drift_detected: bool
+    significance_warning: float | None
+    significance_critical: float | None
 
 
 class BatchSummary(ORMModel):
