@@ -11,11 +11,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Dependências primeiro (camada reaproveitada enquanto o pyproject não muda).
 # requirements.lock fixa as versões testadas (usado como "constraints").
 COPY pyproject.toml requirements.lock README.md LICENSE ./
+# Um pacote vazio basta para instalar as dependências; assim, mudar o código
+# em src/ não reinstala tudo (o Docker reaproveita esta camada).
+RUN mkdir -p src/datasentry && touch src/datasentry/__init__.py \
+    && pip install -c requirements.lock . \
+    && pip uninstall -y datasentry \
+    && rm -rf src build *.egg-info
 COPY src ./src
-RUN pip install -c requirements.lock .
+RUN pip install --no-deps .
 
 COPY alembic.ini ./
 COPY migrations ./migrations

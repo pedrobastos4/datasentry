@@ -113,6 +113,7 @@ def _reference_line(
     log_axis: bool = False,
     value_text: str | None = None,
     above_marks: bool = False,
+    label_left: bool = False,
 ) -> None:
     """Linha de limite: tracejada, cor de texto secundária, com nome e valor.
 
@@ -155,9 +156,11 @@ def _reference_line(
             x=position,
             text=text,
             showarrow=False,
-            xanchor="left",
+            # Duas linhas próximas (0,10 e 0,25 no eixo log): uma legenda de
+            # cada lado da sua linha, para os textos não se sobreporem.
+            xanchor="right" if label_left else "left",
             yanchor="top",
-            xshift=4,
+            xshift=-4 if label_left else 4,
             font=font,
         )
 
@@ -354,6 +357,8 @@ def feature_psi_chart(
     fig.update_xaxes(type="log", title_text="PSI (escala log)", showgrid=True, **_log_ticks())
     fig.update_yaxes(showgrid=False, categoryorder="array", categoryarray=list(frame["feature"]))
     if thresholds:
-        _reference_line(fig, theme, thresholds[0], "warning", horizontal=False, log_axis=True)
+        _reference_line(
+            fig, theme, thresholds[0], "warning", horizontal=False, log_axis=True, label_left=True
+        )
         _reference_line(fig, theme, thresholds[1], "critical", horizontal=False, log_axis=True)
     return fig
