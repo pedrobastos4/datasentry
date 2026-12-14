@@ -1,10 +1,14 @@
 # Serviços do DataSentry.
 #
 # As credenciais vêm do arquivo .env (copie de .env.example; o .env não vai
-# para o Git). Os modelos treinados precisam existir em artifacts/ antes
-# (python -m datasentry.models.train).
+# para o Git).
 #
-# Tudo:          docker compose up -d --build   (API :8000, dashboard :8501)
+# Máquina limpa, sem Python instalado:
+#   docker compose run --rm train      baixa o dataset e treina o modelo (artifacts/)
+#   docker compose up -d --build       sobe banco, API (:8000) e dashboard (:8501)
+#   docker compose run --rm demo       envia os 15 meses reais de produção pela API
+#
+# Tudo:          docker compose up -d --build
 # Só o banco:    docker compose up -d db        (para rodar a API fora do Docker)
 # Parar:         docker compose down            (os dados ficam no volume pgdata)
 # Apagar:        docker compose down -v         (apaga também os dados)
@@ -32,6 +36,7 @@ services:
       retries: 10
 
   api:
+    image: datasentry-api
     build:
       context: .
       dockerfile: docker/api.Dockerfile
@@ -50,6 +55,7 @@ services:
         condition: service_healthy
 
   dashboard:
+    image: datasentry-dashboard
     build:
       context: .
       dockerfile: docker/dashboard.Dockerfile
@@ -57,6 +63,40 @@ services:
       DATASENTRY_API_URL: http://api:8000
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # --- Tarefas de preparação (só rodam com "docker compose run") ---
+
+  train:
+    image: datasentry-api
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    profiles: ["setup"]
+    # O download confere o SHA-256 e é pulado se o arquivo já existe.
+    command: ["sh", "-c", "python -m datasentry.data.download && python -m datasentry.models.train"]
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+
+  demo:
+    image: datasentry-dashboard
+    build:
+      context: .
+      dockerfile: docker/dashboard.Dockerfile
+    profiles: ["setup"]
+    # --reset: rodar de novo substitui os lotes em vez de duplicar.
+    command:
+      - python
+      - scripts/load_production_months.py
+      - --api-url=http://api:8000
+      - --unlabeled-from=2010-07
+      - --reset
+    volumes:
+      - ./data:/app/data:ro
+      - ./scripts:/app/scripts:ro
     depends_on:
       api:
         condition: service_healthy
