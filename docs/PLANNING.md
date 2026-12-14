@@ -118,12 +118,22 @@ recebem DataFrames e devolvem resultados.
 
 ## Critérios para publicar
 
-- [ ] `docker compose up` sobe tudo numa máquina limpa seguindo só o README.
-- [ ] O treino é reproduzível com a mesma seed.
-- [ ] CI verde, cobertura ≥ 80% em `monitoring/` e `data/`, Ruff e Mypy sem erros.
-- [ ] Todo número da documentação é regenerável por script.
-- [ ] Os critérios de alerta estão documentados e testados.
-- [ ] Sem rótulos, o sistema não afirma degradação (com teste).
-- [ ] Uploads inválidos geram erros claros.
-- [ ] Nenhuma credencial no histórico do Git.
-- [ ] O README tem as 16 seções pedidas.
+Conferidos em 2026-12-14 (Fase 7):
+
+- [x] `docker compose up` sobe tudo numa máquina limpa seguindo só o README
+  (`train`, `up`, `demo`: testado com Docker; o CI constrói as imagens do zero).
+- [x] O treino é reproduzível com a mesma seed (ROC-AUC de teste 0,6713 no
+  Windows e no contêiner Linux).
+- [x] CI verde, cobertura ≥ 80% em `monitoring/` e `data/` (96%), Ruff e Mypy sem erros.
+- [x] Todo número da documentação é regenerável por script.
+- [x] Os critérios de alerta estão documentados e testados.
+- [x] Sem rótulos, o sistema não afirma degradação (com teste).
+- [x] Uploads inválidos geram erros claros.
+- [x] Nenhuma credencial no histórico do Git (busca pela senha do `.env` em
+  todos os commits: 0 ocorrências).
+- [x] O README tem as 16 seções: 1. Why this project · 2. What makes it
+  different · 3. Screenshots · 4. Architecture · 5. How monitoring works ·
+  6. Dataset · 7. Model · 8. Results on real production data · 9. Experiments ·
+  10. Quickstart with Docker · 11. Local development · 12. API · 13. Testing
+  and quality · 14. Project structure · 15. Limitations · 16. Documentation,
+  roadmap and license.
