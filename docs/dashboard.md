@@ -48,7 +48,7 @@ mostram drift, mas a performance aparece como "não verificável".
 
 ## Decisões de visualização
 
-Os gráficos seguem a skill **dataviz** do projeto (definida no CLAUDE.md):
+Os gráficos seguem a skill **dataviz**:
 
 - **Uma cor por série.** Todas as séries usam o azul do slot 1. Na página do
   lote, as features com drift ficam em azul e o resto em cinza (forma de

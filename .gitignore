@@ -4,6 +4,8 @@ data/*
 !data/README.md
 # Modelos treinados (.joblib): regenerados pelo script de treino.
 artifacts/
+# Instruções pessoais para o Claude.
+CLAUDE.local.md
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

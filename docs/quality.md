@@ -4,7 +4,7 @@ O que foi checado antes de fechar a fase, com os números das execuções reais.
 
 ## Testes e cobertura
 
-163 testes (`python -m pytest --cov`); 21 deles precisam do PostgreSQL
+168 testes (`python -m pytest --cov`); 21 deles precisam do PostgreSQL
 (`tests/integration/`) e são pulados se o banco não estiver rodando.
 
 | Parte | Cobertura (linhas + ramos) |

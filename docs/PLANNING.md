@@ -131,9 +131,5 @@ Conferidos em 2026-12-14 (Fase 7):
 - [x] Uploads inválidos geram erros claros.
 - [x] Nenhuma credencial no histórico do Git (busca pela senha do `.env` em
   todos os commits: 0 ocorrências).
-- [x] O README tem as 16 seções: 1. Why this project · 2. What makes it
-  different · 3. Screenshots · 4. Architecture · 5. How monitoring works ·
-  6. Dataset · 7. Model · 8. Results on real production data · 9. Experiments ·
-  10. Quickstart with Docker · 11. Local development · 12. API · 13. Testing
-  and quality · 14. Project structure · 15. Limitations · 16. Documentation,
-  roadmap and license.
+- [x] O README é curto (problema, print, resultados e como rodar); o resto está em
+  `docs/architecture.md`, `docs/monitoring.md` e `docs/development.md`.
